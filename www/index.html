@@ -24202,6 +24202,9 @@
       onAlbumOpened: openAlbumBehind,
       onCaptionTap: function(al, ord){ if(ord === 'items') openItemFromFlow(al); else openFromCaption(al, ord); },
       onItem: openItemFromFlow,
+      // Opened from the Library page (its button, or turning the phone with Cover Flow on), the page's filter text narrows it too.
+      keep: function(al){ return window.__cfpKeep ? window.__cfpKeep(al) : true; },
+      filtering: function(){ return !!(cfBtnMode && window.__cfpFiltering && window.__cfpFiltering()); },
       items: function(){ return window.__cfpItems ? window.__cfpItems() : []; },
       emptyText: function(){ return window.__cfpNote ? window.__cfpNote() : 'Nothing to show here'; }
     });
@@ -24460,6 +24463,8 @@
       return coverFlowPort.current() || null;
     };
     window.__cfpItems = function(){ return cfpItems(); };
+    window.__cfpKeep = function(al){ var h = cfpNorm(al.album + ' ' + al.artist); return cfpTokens().every(function(x){ return h.indexOf(x) >= 0; }); };
+    window.__cfpFiltering = function(){ return cfpTokens().length > 0; };
     window.__cfpNote = function(){ return cfpNotes[cfpTab()] || 'Nothing to show here'; };
     // On one of the four item tabs with something to show: { tab, key of the item last in front }.
     window.__cfpItemsTab = function(){
