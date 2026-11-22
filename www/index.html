@@ -991,6 +991,10 @@
     display:flex; align-items:center; justify-content:center; position:static; flex:none; margin-left:8px; width:40px; height:36px; padding:0;
     border-radius:var(--r-pill, 999px); border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); cursor:pointer; }
   body.cfp-ok .page-toolbar > .sf-cfbtn svg{ width:22px; height:22px; }
+  /* Coloured only while Cover Flow is showing -- in every place the button sits (these come after the pill/solo rules). */
+  body.cfp-ok .sec-filter .sf-cfbtn.on, body.cfp-ok .page-toolbar > .sf-cfbtn.on, body.cfp-ok .cfp-solo .sf-cfbtn.on{
+    background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
+  body.cfp-ok .tile-grid > .sec-filter.cfp-nobtn{ padding-right:0; }
   .cfp-solo{ display:none; }
   body.cfp-ok .tile-grid > .cfp-solo{ display:flex; grid-column:1/-1; justify-content:flex-end; margin:2px 0 6px; }
   body.cfp-ok .cfp-solo .sf-cfbtn{
@@ -24401,9 +24405,18 @@
     var cfpBtnState = function(){
       var ok = cfpAllowed(), on = ok && cfPortOn, b = ok ? cfpBtn() : null;
       if(!b) return;
-      if(b.classList.contains('on') !== on) b.classList.toggle('on', on);
       var lbl = on ? 'Cover Flow on, tap for the grid' : 'Cover Flow';
-      if(b.getAttribute('aria-label') !== lbl){ b.setAttribute('aria-label', lbl); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      // Every copy of the button on the page tells the same story: coloured only while Cover Flow is showing, and only one is shown
+      // (Playlists has the filter's own as well as the toolbar's).
+      var all = stationsGrid ? stationsGrid.querySelectorAll('.sf-cfbtn') : [b];
+      Array.prototype.forEach.call(all, function(x){
+        if(x.classList.contains('on') !== on) x.classList.toggle('on', on);
+        var hide = x !== b;
+        if((x.style.display === 'none') !== hide) x.style.display = hide ? 'none' : '';
+        if(x.getAttribute('aria-label') !== lbl){ x.setAttribute('aria-label', lbl); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+        var sf = x.parentNode;
+        if(sf && sf.classList && sf.classList.contains('sec-filter') && sf.classList.contains('cfp-nobtn') !== hide) sf.classList.toggle('cfp-nobtn', hide);
+      });
     };
     window.__cfpBtn = function(){ try{ cfpBtnState(); }catch(e){} };
     document.addEventListener('click', function(e){
