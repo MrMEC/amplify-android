@@ -1671,7 +1671,7 @@
   .nph-wash, .nph-wscrim{ display:none; }
   .nph-card .nph-wash{ display:block; position:absolute; inset:-40%; background-size:100% auto; background-position:center; background-repeat:repeat; filter:blur(30px) saturate(1.5) brightness(.62); }
   .nph-card .nph-wscrim{ display:block; position:absolute; inset:0; background:rgba(0,0,0,.30); }
-  .nph-card .nph-body{ position:relative; overflow:hidden; flex:1 1 auto; min-height:76px; padding:12px 12px; justify-content:center; align-items:center; text-align:center; }
+  .nph-card .nph-body{ position:relative; overflow:hidden; flex:1 1 auto; min-height:56px; padding:5px 12px;   /* build 730 (Mark): a shorter foot */ justify-content:center; align-items:center; text-align:center; }
   .nph-card .nph-text{ position:relative; z-index:1; width:100%; text-align:center; text-shadow:0 1px 8px rgba(0,0,0,.5); }
   .nph-card .nph-kicker{ color:rgba(255,255,255,.82); font-size:10px; margin-bottom:2px; }
   .nph-card .nph-title{ color:#fff; font-size:13.5px; font-weight:700; line-height:1.2; -webkit-line-clamp:3; line-clamp:3; }
@@ -1811,7 +1811,7 @@
   .nph-flow .nph-media{ overflow:visible; background:none; }
   .nph-flow .nph-bg, .nph-flow .nph-body, .nph-flow .nph-progress{ display:none; }
   .nph-flow .nph-art{ inset:0; overflow:hidden; border-radius:var(--flow-r, var(--r-card, 14px)); background:#15161a; -webkit-mask-image:none; mask-image:none;
-    box-shadow:0 -4px 18px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.05); }
+    box-shadow:0 -4px 18px rgba(0,0,0,calc(.45 * var(--flow-box-k, 1))), 0 0 0 1px rgba(255,255,255,.05); }   /* build 730: Settings > Cover Flow > Cover shadow */
   .nph-flow .nph-art img{ object-position:center; }
   /* The reflection: the cover's lower 40%, mirrored, under it, fading out (a mask, so it suits
      any page colour: light, dark or AMOLED). */
@@ -6279,7 +6279,7 @@
     position:absolute; inset:0; overflow:hidden; background-size:cover; background-position:center;
     border-radius:var(--flow-r, var(--r-tile, 8.5px));   /* build 562: Settings > Shape & density > Corner radius */
     /* Static (every cover has it), so moving into the middle never repaints a large blur. */
-    box-shadow:0 -4px 18px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.05);
+    box-shadow:0 -4px 18px rgba(0,0,0,calc(.5 * var(--flow-box-k, 1))), 0 0 0 1px rgba(255,255,255,.05);
   }
   .cf-face img, .cf-refl-img img{ width:100%; height:100%; object-fit:cover; display:block; -webkit-user-drag:none; pointer-events:none; }
   /* The reflection is a real element rather than -webkit-box-reflect with a mask, which
@@ -6359,7 +6359,7 @@
      into it, far covers washing out toward it (instead of darkening), dark text and a light tracklist. */
   html[data-theme="light"] body.rotate-lock .now-playing-screen.la-open{ background:var(--bg) !important; }
   html[data-theme="light"] .cf-refl-fade{ background:linear-gradient(to bottom, color-mix(in srgb, var(--bg) 45%, transparent) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 42%, var(--bg) 84%); }
-  html[data-theme="light"] .cf-face{ box-shadow:0 -2px 14px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.06); }
+  html[data-theme="light"] .cf-face{ box-shadow:0 -2px 14px rgba(0,0,0,calc(.18 * var(--flow-box-k, 1))), 0 0 0 1px rgba(0,0,0,.06); }
   html[data-theme="light"] .cf-shade{ background:linear-gradient(90deg, color-mix(in srgb, var(--bg) 45%, transparent), color-mix(in srgb, var(--bg) 85%, transparent)); }
   html[data-theme="light"] .cf-cover.cf-left .cf-shade{ background:linear-gradient(90deg, color-mix(in srgb, var(--bg) 85%, transparent), color-mix(in srgb, var(--bg) 45%, transparent)); }
   html[data-theme="light"] .cf-cap{ text-shadow:0 0 6px var(--bg), 0 0 12px var(--bg); }
@@ -7833,8 +7833,8 @@
   #settingsPanel [data-set-page="appearance-coverflow"] .settings-row:not(.settings-row--stack){ flex-wrap:nowrap; }
   #settingsPanel [data-set-page="home-carousel"] .settings-row > .set-text{ flex:1 1 auto; min-width:0; }
   #settingsPanel [data-set-page="appearance-coverflow"] .settings-row > .set-text{ flex:1 1 auto; min-width:0; }
-  [data-set-page="home-carousel"] .car-tilt-row #flowTiltLabel, [data-set-page="home-carousel"] .car-tilt-row #flowSizeLabel, [data-set-page="home-carousel"] .car-tilt-row #flowRadiusLabel, [data-set-page="home-carousel"] .car-tilt-row #flowReflTLabel, [data-set-page="home-carousel"] .car-tilt-row #flowShadeLabel{ white-space:nowrap; flex:none; }
-  [data-set-page="appearance-coverflow"] .car-tilt-row #flowTiltLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowSizeLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowRadiusLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowReflTLabel, [data-set-page="home-carousel"] .car-tilt-row #flowShadeLabel{ white-space:nowrap; flex:none; }
+  [data-set-page="home-carousel"] .car-tilt-row #flowTiltLabel, [data-set-page="home-carousel"] .car-tilt-row #flowSizeLabel, [data-set-page="home-carousel"] .car-tilt-row #flowRadiusLabel, [data-set-page="home-carousel"] .car-tilt-row #flowReflTLabel, [data-set-page="home-carousel"] .car-tilt-row #flowShadeLabel, [data-set-page="home-carousel"] .car-tilt-row #flowBoxLabel{ white-space:nowrap; flex:none; }
+  [data-set-page="appearance-coverflow"] .car-tilt-row #flowTiltLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowSizeLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowRadiusLabel, [data-set-page="appearance-coverflow"] .car-tilt-row #flowReflTLabel, [data-set-page="home-carousel"] .car-tilt-row #flowShadeLabel, [data-set-page="home-carousel"] .car-tilt-row #flowBoxLabel{ white-space:nowrap; flex:none; }
   [data-set-page="home-carousel"] .settings-label{ font-size:14px; }
   [data-set-page="appearance-coverflow"] .settings-label{ font-size:14px; }
   [data-set-page="home-carousel"] .set-sub{ margin:12px 0 0 !important; }
@@ -10334,7 +10334,11 @@
           <input type="range" class="font-range" id="flowReflTRange" min="0" max="100" step="5" value="0" aria-labelledby="flowReflTLabel">
         </div>
         <div class="settings-row settings-row--stack car-tilt-row">
-          <span class="settings-label" id="flowShadeLabel">Cover Flow shadow transparency <span class="font-size-val" id="flowShadeVal">0%</span></span>
+          <span class="settings-label" id="flowBoxLabel">Cover Flow cover shadow transparency <span class="font-size-val" id="flowBoxVal">0%</span></span>
+          <input type="range" class="font-range" id="flowBoxRange" min="0" max="100" step="5" value="0" aria-labelledby="flowBoxLabel">
+        </div>
+        <div class="settings-row settings-row--stack car-tilt-row">
+          <span class="settings-label" id="flowShadeLabel">Cover Flow side shading transparency <span class="font-size-val" id="flowShadeVal">0%</span></span>
           <input type="range" class="font-range" id="flowShadeRange" min="0" max="100" step="5" value="0" aria-labelledby="flowShadeLabel">
         </div>
         <div class="settings-row">
@@ -13268,11 +13272,11 @@
     var d = { mode: 'slides', size: 'm', tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true };
     try{ var v = JSON.parse(localStorage.getItem('radioPlayerCarousel') || 'null');
       if(v && typeof v === 'object'){ if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize; if(v.textPos === 'above') d.textPos = 'above'; if(v.frame === true) d.frame = true; if(v.flowInfo === false) d.flowInfo = false; if(v.heading === true) d.heading = true; if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit') d.mode = v.mode; if(v.size === 's' || v.size === 'm' || v.size === 'l') d.size = v.size;
-        if(typeof v.sizePx === 'number') d.sizePx = v.sizePx; if(typeof v.reflT === 'number') d.reflT = v.reflT; if(typeof v.shadeT === 'number') d.shadeT = v.shadeT; if(typeof v.radius === 'number') d.radius = v.radius;
+        if(typeof v.sizePx === 'number') d.sizePx = v.sizePx; if(typeof v.reflT === 'number') d.reflT = v.reflT; if(typeof v.shadeT === 'number') d.shadeT = v.shadeT; if(typeof v.boxT === 'number') d.boxT = v.boxT; if(typeof v.radius === 'number') d.radius = v.radius;
         if(typeof v.tilt === 'number') d.tilt = v.tilt; if(typeof v.reflect === 'boolean') d.reflect = v.reflect; } }catch(e){}
     return d;
   }
-  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.sizePx || 0, c.reflT || 0, c.shadeT || 0, c.radius == null ? '' : c.radius, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
+  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.sizePx || 0, c.reflT || 0, c.shadeT || 0, c.boxT || 0, c.radius == null ? '' : c.radius, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
   function thBgSig(p){
     p = p || {};
     if(p.mode === 'solid' && p.color) return 's:' + p.color;
@@ -23132,6 +23136,11 @@
   }
   // Build 729 (Mark: bring it back): the side covers' shadow has a transparency (0 = as it was, 100 = no shadow).
   function flowShadeK(){ var t = flowCfg().shadeT; return (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1; }
+  // Build 730 (Mark): the shadow around the covers has a transparency of its own (0 = as it was, 100 = none).
+  function applyFlowBox(){
+    var t = flowCfg().boxT, k = (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1;
+    document.documentElement.style.setProperty('--flow-box-k', k.toFixed(2));
+  }
   function applyFlowRefl(){
     var t = flowCfg().reflT, k = (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1;
     document.documentElement.style.setProperty('--flow-refl-k', k.toFixed(2));
@@ -58674,7 +58683,7 @@
   var CAROUSEL_KEY = 'radioPlayerCarousel';
   var CAROUSEL_SIZES = { s: 170, m: 200, l: 230 };
   function carouselLoad(){
-    var d = { mode: 'slides', size: 'm', sizePx: 0, reflT: 0, shadeT: 0, radius: null, tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true };
+    var d = { mode: 'slides', size: 'm', sizePx: 0, reflT: 0, shadeT: 0, boxT: 0, radius: null, tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true };
     try{
       var v = JSON.parse(localStorage.getItem(CAROUSEL_KEY) || 'null');
       if(v && v.frame === true) d.frame = true;   // build 701: Editorial's Framed card style
@@ -58689,6 +58698,7 @@
         if(typeof v.sizePx === 'number' && v.sizePx >= 120 && v.sizePx <= 260) d.sizePx = Math.round(v.sizePx);   // build 718: slider
         if(typeof v.reflT === 'number' && v.reflT >= 0 && v.reflT <= 100) d.reflT = Math.round(v.reflT);
         if(typeof v.shadeT === 'number' && v.shadeT >= 0 && v.shadeT <= 100) d.shadeT = Math.round(v.shadeT);   // build 729
+        if(typeof v.boxT === 'number' && v.boxT >= 0 && v.boxT <= 100) d.boxT = Math.round(v.boxT);   // build 730
         if(typeof v.radius === 'number' && v.radius >= 0 && v.radius <= 80) d.radius = Math.round(v.radius);   // build 720   // build 718
         if(typeof v.tilt === 'number' && v.tilt >= 0 && v.tilt <= 90) d.tilt = v.tilt;   // build 703: 0-90 (was 30-80)
         if(typeof v.reflect === 'boolean') d.reflect = v.reflect;
@@ -59462,7 +59472,7 @@
     npHero.classList.toggle('nph-flow', flow);
     npHero.classList.toggle('nph-reflect', flow && carouselCfg.reflect);
     npHero.style.setProperty('--flow-size', size + 'px');
-    applyFlowRefl(); applyFlowRadius();
+    applyFlowRefl(); applyFlowRadius(); applyFlowBox();
     heroSyncCardW();   // build 645: Large is the biggest; Medium and Small much smaller
     npHero.style.setProperty('--flow-room', (carouselCfg.reflect ? Math.max(8, Math.round(size * 0.42) - 60) : 8) + 'px');   // build 552: 40px less; 554: 20px more
     if(was !== carouselCfg.mode || reflWas !== npHero.classList.contains('nph-reflect')){
@@ -59489,6 +59499,7 @@
     function shapeRadiusPx(){ var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--r-card')); return isNaN(v) ? 14 : Math.min(80, Math.round(v)); }
     var reflRng = document.getElementById('flowReflTRange'), reflVal = document.getElementById('flowReflTVal');
     var shadeRng = document.getElementById('flowShadeRange'), shadeVal = document.getElementById('flowShadeVal');
+    var boxRng = document.getElementById('flowBoxRange'), boxVal = document.getElementById('flowBoxVal');
     var tilt = document.getElementById('flowTiltRange'), tiltVal = document.getElementById('flowTiltVal');
     var refl = document.getElementById('flowReflectSelect');
     var cardOpts = document.getElementById('carouselCardOpts'), cardSizeSel = document.getElementById('carouselCardSizeSelect'), editOpts = document.getElementById('carouselEditOpts'), posSel = document.getElementById('carouselTextPosSelect'), headSel = document.getElementById('carouselHeadingSelect');
@@ -59511,6 +59522,8 @@
       if(reflVal) reflVal.textContent = (carouselCfg.reflT || 0) + '%';
       if(shadeRng) shadeRng.value = String(carouselCfg.shadeT || 0);
       if(shadeVal) shadeVal.textContent = (carouselCfg.shadeT || 0) + '%';
+      if(boxRng) boxRng.value = String(carouselCfg.boxT || 0);
+      if(boxVal) boxVal.textContent = (carouselCfg.boxT || 0) + '%';
       if(tilt) tilt.value = String(carouselCfg.tilt);
       if(tiltVal) tiltVal.textContent = carouselCfg.tilt + '\u00b0';
       if(refl) refl.value = carouselCfg.reflect ? 'on' : 'off';
@@ -59548,6 +59561,11 @@
       var v = parseInt(reflRng.value, 10); carouselCfg.reflT = Math.max(0, Math.min(100, isNaN(v) ? 0 : v));
       if(reflVal) reflVal.textContent = carouselCfg.reflT + '%';
       save(); applyFlowRefl();
+    });
+    if(boxRng) boxRng.addEventListener('input', function(){
+      var v = parseInt(boxRng.value, 10); carouselCfg.boxT = Math.max(0, Math.min(100, isNaN(v) ? 0 : v));
+      if(boxVal) boxVal.textContent = carouselCfg.boxT + '%';
+      save(); applyFlowBox();
     });
     if(shadeRng) shadeRng.addEventListener('input', function(){
       var v = parseInt(shadeRng.value, 10); carouselCfg.shadeT = Math.max(0, Math.min(100, isNaN(v) ? 0 : v));
@@ -59594,6 +59612,7 @@
       carouselCfg.radius = (typeof c.radius === 'number' && c.radius >= 0 && c.radius <= 80) ? Math.round(c.radius) : null;
       carouselCfg.reflT = (typeof c.reflT === 'number' && c.reflT >= 0 && c.reflT <= 100) ? Math.round(c.reflT) : 0;
       carouselCfg.shadeT = (typeof c.shadeT === 'number' && c.shadeT >= 0 && c.shadeT <= 100) ? Math.round(c.shadeT) : 0;
+      carouselCfg.boxT = (typeof c.boxT === 'number' && c.boxT >= 0 && c.boxT <= 100) ? Math.round(c.boxT) : 0;
       if(typeof c.tilt === 'number') carouselCfg.tilt = Math.max(0, Math.min(90, c.tilt));
       if(typeof c.reflect === 'boolean') carouselCfg.reflect = c.reflect;
       save(); show(); applyCarousel(prev);
@@ -59625,7 +59644,7 @@
       sel.addEventListener('change', paint);
       sel.classList.add('car-seg-src'); sel.parentNode.insertBefore(seg, sel.nextSibling); paint();
     });
-    [['flowSizeLabel', 'Cover size'], ['flowTiltLabel', 'Tilt'], ['flowRadiusLabel', 'Corner radius'], ['flowReflTLabel', 'Reflection transparency'], ['flowShadeLabel', 'Shadow transparency'], ['flowReflectLabel', 'Reflection']].forEach(function(x){
+    [['flowSizeLabel', 'Cover size'], ['flowTiltLabel', 'Tilt'], ['flowRadiusLabel', 'Corner radius'], ['flowReflTLabel', 'Reflection transparency'], ['flowShadeLabel', 'Side shading transparency'], ['flowBoxLabel', 'Cover shadow transparency'], ['flowReflectLabel', 'Reflection']].forEach(function(x){
       var el = document.getElementById(x[0]); if(!el) return;
       var val = el.querySelector('.font-size-val'); el.textContent = x[1] + ' '; if(val) el.appendChild(val);
     });
@@ -59648,6 +59667,13 @@
       // Build 703 (Mark): the preview runs the full width of the screen. It is laid out wider than the
       // screen (W / scale) and scaled down to fit, so shrinking it never leaves gaps at the sides; the
       // scale is settled in a few passes because the height can depend on the width.
+      // Build 730 (Mark: a gap at each side of the covers): the preview runs the full width of the screen, whatever the
+      // settings page's own side padding is.
+      (function(){
+        var r = host.getBoundingClientRect(), cs0 = getComputedStyle(host), vw = document.documentElement.clientWidth;
+        if(Math.abs(r.left) > 0.5) host.style.marginLeft = (parseFloat(cs0.marginLeft) - r.left) + 'px';
+        if(Math.abs(vw - r.right) > 0.5) host.style.marginRight = (parseFloat(cs0.marginRight) - (vw - r.right)) + 'px';
+      })();
       var W = host.clientWidth;
       if(!W) return;
       var maxH = Math.max(140, Math.round((window.innerHeight || 700) * 0.33));

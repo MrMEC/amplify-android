@@ -57,6 +57,14 @@ async def main():
             sh1 = await pg.evaluate("[].map.call(document.querySelectorAll('#npHero .nph-slide'), function(e){return parseFloat(e.style.getPropertyValue('--flow-shade')||0);}).filter(function(x){return x>0;}).slice(0,3)")
             check(len(sh0) > 0 and len(sh1) == 0, T + 'Shadow transparency 100%% removes the side shade %s -> %s' % (sh0, sh1))
             await pg.evaluate("(()=>{var r=document.getElementById('flowShadeRange'); r.value='0'; r.dispatchEvent(new Event('input',{bubbles:true}));})()"); await pg.wait_for_timeout(500)
+            bx = lambda: pg.evaluate("(()=>{ var a=document.querySelector('#npHero .nph-slide .nph-art'); return a ? getComputedStyle(a).boxShadow : null; })()")
+            b0 = await bx()
+            await pg.evaluate("(()=>{var r=document.getElementById('flowBoxRange'); r.value='100'; r.dispatchEvent(new Event('input',{bubbles:true}));})()"); await pg.wait_for_timeout(500)
+            b1 = await bx()
+            await pg.evaluate("(()=>{var r=document.getElementById('flowBoxRange'); r.value='50'; r.dispatchEvent(new Event('input',{bubbles:true}));})()"); await pg.wait_for_timeout(500)
+            b2 = await bx()
+            check(b0 and 'rgba(0, 0, 0, 0.45)' in b0 and b1 and 'rgba(0, 0, 0, 0)' in b1 and b2 and '0.22' in b2, T + 'Cover shadow transparency 0/100/50%%: %s | %s | %s' % (b0, b1, b2))
+            await pg.evaluate("(()=>{var r=document.getElementById('flowBoxRange'); r.value='0'; r.dispatchEvent(new Event('input',{bubbles:true}));})()"); await pg.wait_for_timeout(400)
             # carousel page: no flow options, preview real size
             await ev(pg, "showSettingsCat('home-carousel'); 1"); await pg.wait_for_timeout(1500)
             c = await pg.evaluate("""(()=>{ var pgx=document.querySelector('[data-set-page="home-carousel"]'); var ws=[].map.call(document.querySelectorAll('#npHero .nph-slide'), function(e){return Math.round(e.getBoundingClientRect().width);});
