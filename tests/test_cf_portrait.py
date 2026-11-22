@@ -73,7 +73,7 @@ async def main():
             check(msg == 'No albums match', T + 'nothing matches -> message %s' % msg)
             await pg.fill('#secFilterInput', ''); await pg.wait_for_timeout(700)
             # tap the middle cover: tracks
-            await pg.evaluate("(()=>{ var host=document.querySelector('.cfp-host'); })()")
+            await pg.evaluate("(()=>{ var i=document.getElementById('secFilterInput'); if(i) i.blur(); })()"); await pg.wait_for_timeout(700)
             c = await pg.evaluate("(()=>{ var e=document.querySelector('.cfp-host .cf-cover.cf-center'); var r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; })()")
             await pg.mouse.click(c[0], c[1]); await pg.wait_for_timeout(900)
             pn = await pg.evaluate("(()=>{ var p=document.querySelector('.cfp-host .cf-panel'); var r=p.getBoundingClientRect(); return {open:p.classList.contains('open'), w:Math.round(r.width), l:Math.round(r.left), rr:Math.round(r.right), tracks:p.querySelectorAll('.cf-track').length}; })()")
