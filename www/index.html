@@ -23654,7 +23654,19 @@
       var centre = Math.round(target);
       if(cover && root.contains(cover) && +cover.dataset.i === centre && Math.abs(pos - centre) < 0.3){
         // Build 724: a playlist, genre, preset or shelf opens its page (as its tile does) rather than turning over.
-        if(order === 'items'){ var it = albums[centre]; if(it && hooks.onItem) hooks.onItem(it); else if(it && it.srcEl && it.srcEl.isConnected) it.srcEl.click(); return; }
+        if(order === 'items'){
+          var it = albums[centre];
+          if(!it) return;
+          // Build 727 (Mark: the touch also landed on the page that opened, and played the track under it): this
+          // tap is over by the time the page opens, and the click the browser sends after it is dropped.
+          var eat = function(ev){ if(ev.isTrusted){ ev.stopPropagation(); ev.preventDefault(); } };
+          document.addEventListener('click', eat, true);
+          setTimeout(function(){ document.removeEventListener('click', eat, true); }, 700);
+          setTimeout(function(){
+            if(hooks.onItem) hooks.onItem(it); else if(it.srcEl && it.srcEl.isConnected) it.srcEl.click();
+          }, 80);
+          return;
+        }
         toggleFlip();
         return;
       }
