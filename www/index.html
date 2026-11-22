@@ -24338,7 +24338,7 @@
       var floor = innerHeight;
       [pb, nav].forEach(function(e){ if(e && e.offsetHeight && getComputedStyle(e).display !== 'none'){ var t = e.getBoundingClientRect().top; if(t > 0 && t < floor) floor = t; } });
       var h = Math.max(240, Math.round(floor - top - 6));
-      if(cfpHost._h !== h){ cfpHost._h = h; cfpHost.style.height = h + 'px'; }
+      if(cfpHost._h !== h || cfpHost.style.height !== h + 'px' || Math.abs(cfpHost.offsetHeight - h) > 1){ cfpHost._h = h; cfpHost.style.height = h + 'px'; }
     };
     var CFP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><mask id="cfIcoMask3"><rect width="24" height="24" fill="#fff"/><path fill="#000" d="M10.6 8.2l4.6-1.1v6.6a1.7 1.5 0 1 1-1-1.35V9.4l-2.6.65v4.85a1.7 1.5 0 1 1-1-1.35z"/></mask></defs><rect x="6.6" y="5" width="10.8" height="14" rx="1" fill="currentColor" mask="url(#cfIcoMask3)"/><rect x="3.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="18.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="1" y="8.4" width="1.5" height="7.2" fill="currentColor"/><rect x="21.5" y="8.4" width="1.5" height="7.2" fill="currentColor"/></svg>';
     var cfpMakeBtn = function(){
