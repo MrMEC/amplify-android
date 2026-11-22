@@ -989,6 +989,8 @@
   .cfp-host{ grid-column:1/-1; position:relative; height:420px; overflow:hidden; margin:0 -21px; }
   body.cfp-on #stationsGrid > :not(.lib-tabs):not(.sec-filter):not(.lib-toolbar):not(.cfp-host){ display:none !important; }
   body.cfp-on #azRail, body.cfp-on #azBubble{ display:none !important; }
+  /* The page's own "No artists match" line is for the grid it hides; the row says it itself. */
+  body.cfp-on #secFilter .sf-empty{ display:none !important; }
   .home-tabs{ display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 18px; }
   .home-tab{
     padding:7px 16px; border-radius:var(--r-pill, 999px); font-size:12.5px; font-weight:700;
@@ -24274,8 +24276,9 @@
       if(light && !from && cfpHost.isConnected && coverFlowPort.isOpen() && cfpLast && cfpLast.tab === tab) return;
       if(cfpHost.parentNode !== stationsGrid || stationsGrid.lastElementChild !== cfpHost) stationsGrid.appendChild(cfpHost);
       cfpFit();
+      if(window.__cfpWatch) window.__cfpWatch();
       // The page lays out its toolbar a moment later; fit again once it has.
-      clearTimeout(cfpSync._fit); cfpSync._fit = setTimeout(function(){ if(cfpShowing()) cfpFit(); }, 90);
+      clearTimeout(cfpSync._fit); cfpSync._fit = setTimeout(function(){ if(cfpShowing()){ cfpFit(); setTimeout(function(){ if(cfpShowing()) cfpFit(); }, 400); } }, 90);
       var opts = from || cfpPending;
       cfpPending = null;
       if(!coverFlowPort.isOpen() || !cfpLast || cfpLast.tab !== tab || opts){
@@ -24315,6 +24318,19 @@
     window.__cfpArtChanged = function(){ try{ coverFlowPort.artChanged(); }catch(e){} };
     window.__cfpPlaying = function(){ try{ coverFlowPort.syncPlaying(); }catch(e){} };
     window.addEventListener('resize', function(){ if(cfpShowing()) cfpFit(); });
+    if(window.visualViewport) window.visualViewport.addEventListener('resize', function(){ if(cfpShowing()) cfpFit(); });
+    // Anything above the row growing or shrinking (the filter box's note, the toolbar, the tabs) or the
+    // player bar appearing moves where the row starts and ends: fit it again, so it never runs under the bar.
+    if(window.ResizeObserver){
+      var cfpRO = new ResizeObserver(function(){ if(cfpShowing()) cfpFit(); });
+      var cfpWatched = [];
+      var cfpWatch = function(){
+        var els = [stationsGrid.querySelector(':scope > .lib-tabs'), document.getElementById('secFilter'), stationsGrid.querySelector(':scope > .lib-toolbar'),
+          document.querySelector('.player-bar'), document.querySelector('.mobile-nav'), document.querySelector('.layout')];
+        els.forEach(function(e){ if(e && cfpWatched.indexOf(e) < 0){ cfpWatched.push(e); cfpRO.observe(e); } });
+      };
+      window.__cfpWatch = cfpWatch;
+    }
     // Typing in the filter box narrows the row.
     document.addEventListener('input', function(e){
       if(e.target && e.target.id === 'secFilterInput' && cfpShowing()){
