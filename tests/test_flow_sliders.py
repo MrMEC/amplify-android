@@ -1,4 +1,4 @@
-"""Build 718 (Mark): Settings > Carousel > Cover Flow has a cover size slider and a shadow transparency slider.
+"""Build 718 (Mark): Settings > Carousel > Cover Flow has a cover size slider and a reflection transparency slider; the preview shows the real size change.
 Run: python3 tests/test_flow_sliders.py (screenshots in /tmp/claude-0/t/shots)"""
 import sys, os, json, asyncio, base64, threading, http.server, functools, shutil, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); from notice_auto import AUTO_NOTICE
@@ -29,9 +29,9 @@ async def run(b, scheme, car):
     await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
     await pg.evaluate("__t.set('home-carousel')"); await pg.wait_for_timeout(1000)
     geo = await pg.evaluate("""()=>{ function g(id){ var e = document.getElementById(id), r = e.getBoundingClientRect(); return { w: Math.round(r.width), l: Math.round(r.left), r: Math.round(r.right), sw: e.scrollWidth, cw: e.clientWidth, vis: r.width > 0 && getComputedStyle(e).display !== 'none' }; }
-        return { sz: g('flowSizeRange'), sh: g('flowShadeRange'), szl: g('flowSizeLabel'), shl: g('flowShadeLabel'), tl: g('flowTiltRange'), oldSel: !!document.getElementById('flowSizeSelect'), pw: document.documentElement.clientWidth, szlt: document.getElementById('flowSizeLabel').textContent, shlt: document.getElementById('flowShadeLabel').textContent }; }""")
+        return { sz: g('flowSizeRange'), sh: g('flowReflTRange'), szl: g('flowSizeLabel'), shl: g('flowReflTLabel'), tl: g('flowTiltRange'), oldSel: !!document.getElementById('flowSizeSelect'), noShade: !document.getElementById('flowShadeRange'), pw: document.documentElement.clientWidth, szlt: document.getElementById('flowSizeLabel').textContent, shlt: document.getElementById('flowReflTLabel').textContent }; }""")
     print(T, geo)
-    check(geo['sz']['vis'] and geo['sh']['vis'] and not geo['oldSel'], f'{T} size and shadow are sliders; the size drop-down is gone')
+    check(geo['sz']['vis'] and geo['sh']['vis'] and not geo['oldSel'] and geo['noShade'], f'{T} size and reflection transparency are sliders; the size drop-down is gone; no shadow slider')
     check(geo['sz']['w'] >= 200 and geo['sh']['w'] >= 200 and geo['tl']['w'] >= 200, f'{T} both sliders have room on a 327px screen (size {geo["sz"]["w"]}px, tilt {geo["tl"]["w"]}px, shadow {geo["sh"]["w"]}px)')
     check(geo['sz']['r'] <= geo['pw'] and geo['sh']['r'] <= geo['pw'] and geo['szl']['l'] >= 0, f'{T} nothing runs off the screen')
     check(geo['szl']['sw'] <= geo['szl']['cw'] + 1 and geo['shl']['sw'] <= geo['shl']['cw'] + 1, f'{T} labels are not cut off')
@@ -46,22 +46,32 @@ async def run(b, scheme, car):
         s = await pg.evaluate("[getComputedStyle(__t.ev('npHero')).getPropertyValue('--flow-size'), document.getElementById('flowSizeVal').textContent, Math.round(__t.ev('npHero').querySelector('.nph-slide').getBoundingClientRect().width)]")
         sv = await saved()
         check(s[0].strip() == f'{v}px' and s[1] == f'{v} px' and sv.get('sizePx') == v, f'{T} size {v}: carousel var {s[0]}, label {s[1]}, saved {sv.get("sizePx")}')
-    # shadow transparency
-    sh0 = await pg.evaluate("Array.prototype.map.call(__t.ev('npHero').querySelectorAll('.nph-slide'), s => parseFloat(s.style.getPropertyValue('--flow-shade') || '0'))")
-    check(max(sh0) > 0.1, f'{T} at 0% the side covers are shaded as before {sh0}')
-    await setr('flowShadeRange', 100)
-    sh1 = await pg.evaluate("Array.prototype.map.call(__t.ev('npHero').querySelectorAll('.nph-slide'), s => parseFloat(s.style.getPropertyValue('--flow-shade') || '0'))")
-    check(max(sh1) == 0 and (await saved()).get('shadeT') == 100, f'{T} at 100% there is no shadow {sh1}')
-    await setr('flowShadeRange', 50)
-    sh2 = await pg.evaluate("Array.prototype.map.call(__t.ev('npHero').querySelectorAll('.nph-slide'), s => parseFloat(s.style.getPropertyValue('--flow-shade') || '0'))")
-    check(0 < max(sh2) < max(sh0) and abs(max(sh2) - max(sh0) / 2) < 0.02, f'{T} at 50% the shadow is half {max(sh2)} vs {max(sh0)}')
+    # the preview shows the size change for real
+    pv = {}
+    for v in (120, 200, 260):
+        await setr('flowSizeRange', v); await pg.wait_for_timeout(300)
+        pv[v] = await pg.evaluate("""()=>{ var sl = __t.ev('npHero').querySelector('.nph-slide[aria-current=true]') || __t.ev('npHero').querySelector('.nph-slide'); var r = sl.getBoundingClientRect(); return [Math.round(r.width), Math.round(document.getElementById('carPreview').getBoundingClientRect().height)]; }""")
+        await pg.screenshot(path=f'{SH}/flowsl-{scheme}-prev{v}.png')
+    print(T, 'preview cover width / box height', pv)
+    check(pv[120][0] < pv[200][0] < pv[260][0] and pv[260][0] - pv[120][0] > 60, f'{T} the cover really gets bigger in the preview {pv}')
+    check(max(pv[k][1] for k in pv) - min(pv[k][1] for k in pv) <= 2, f'{T} the preview box keeps one height, so the sliders never jump {pv}')
+    # reflection transparency
+    async def refl():
+        return await pg.evaluate("[getComputedStyle(document.documentElement).getPropertyValue('--flow-refl-k').trim(), getComputedStyle(__t.ev('npHero').querySelector('.nph-refl')).opacity]")
+    r0 = await refl()
+    check(r0 == ['1.00', '1'], f'{T} at 0% the reflection is as before {r0}')
+    await setr('flowReflTRange', 100); r1 = await refl()
+    check(r1 == ['0.00', '0'] and (await saved()).get('reflT') == 100, f'{T} at 100% the reflection is gone {r1}')
+    await setr('flowReflTRange', 50); r2 = await refl()
+    check(r2 == ['0.50', '0.5'], f'{T} at 50% it is half {r2}')
+    await setr('flowSizeRange', 200)
     await pg.evaluate("document.getElementById('flowSizeRange').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(300)
     await pg.screenshot(path=f'{SH}/flowsl-{scheme}-big-half.png')
     # Cover Flow (Albums) uses the same settings
-    cf = await pg.evaluate("""__t.ev("(function(){ var out = []; [140, 200].forEach(function(px){ carouselCfg.sizePx = px; var host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:420px'; document.body.appendChild(host); var cf = createCoverFlow(host, {}); cf.open(null, {}); out.push(cf._state().S); host.remove(); }); carouselCfg.shadeT = 100; var z = coverFlowGeom(2, 200, 66).shade; carouselCfg.shadeT = 0; return JSON.stringify([out, z, coverFlowGeom(2, 200, 66).shade]); })()")""")
+    cf = await pg.evaluate("""__t.ev("(function(){ var out = []; [140, 200].forEach(function(px){ carouselCfg.sizePx = px; var host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:420px'; document.body.appendChild(host); var cf = createCoverFlow(host, {}); cf.open(null, {}); out.push(cf._state().S); host.remove(); }); var cs = getComputedStyle(document.createElement('div')); var d = document.createElement('div'); d.className = 'cf-refl'; document.body.appendChild(d); var op = getComputedStyle(d).opacity; d.remove(); return JSON.stringify([out, op]); })()")""")
     print(T, 'cf', cf)
     cfv = json.loads(cf)
-    check(cfv[0][0] != cfv[0][1] and cfv[0][0] < cfv[0][1] and cfv[1] == 0 and cfv[2] > 0, f'{T} Cover Flow on Albums follows the size and shadow settings {cfv}')
+    check(cfv[0][0] < cfv[0][1] and cfv[1] == '0.5', f'{T} Cover Flow on Albums follows the size and reflection settings {cfv}')
     # reload: values kept; legacy Large still reads as 230
     check(not errs, f'{T} no page errors {errs[:2]}')
     await ctx.close()
@@ -74,8 +84,8 @@ async def legacy(b):
     await pg.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
     await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
     await pg.evaluate("__t.set('home-carousel')"); await pg.wait_for_timeout(800)
-    v = await pg.evaluate("[document.getElementById('flowSizeRange').value, document.getElementById('flowShadeRange').value, getComputedStyle(__t.ev('npHero')).getPropertyValue('--flow-size')]")
-    check(v[0] == '230' and v[1] == '0' and v[2].strip() == '230px', f'old Large setting reads as 230 and no shadow transparency {v}')
+    v = await pg.evaluate("[document.getElementById('flowSizeRange').value, document.getElementById('flowReflTRange').value, getComputedStyle(__t.ev('npHero')).getPropertyValue('--flow-size')]")
+    check(v[0] == '230' and v[1] == '0' and v[2].strip() == '230px', f'old Large setting reads as 230 and no reflection transparency {v}')
     await ctx.close()
 async def main():
     async with async_playwright() as p:
