@@ -979,15 +979,32 @@
   /* Build 721 (Mark): Cover Flow in the upright Library. The button sits beside the filter box on
      Albums and Artists; on, the grid gives way to Cover Flow under the tabs, filter and sort row. */
   .sf-cfbtn{ display:none; }
-  body.cfp-ok #secFilter{ padding-right:56px; }
-  body.cfp-ok #secFilter .sf-cfbtn{
+  body.cfp-ok .tile-grid > .sec-filter{ padding-right:56px; }
+  body.cfp-ok .sec-filter .sf-cfbtn{
     display:flex; align-items:center; justify-content:center; position:absolute; right:0; top:0; width:46px; height:46px; padding:0;
     box-sizing:border-box; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-dim); cursor:pointer; }
-  body.cfp-ok #secFilter .sf-cfbtn svg{ width:26px; height:26px; display:block; }
-  body.cfp-ok #secFilter .sf-cfbtn.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
-  body.cfp-ok #secFilter .sf-clear{ right:61px; }
+  body.cfp-ok .sf-cfbtn svg{ width:26px; height:26px; display:block; }
+  body.cfp-ok .sf-cfbtn.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
+  body.cfp-ok .sec-filter .sf-clear{ right:61px; }
+  /* In the sort row (Playlists) it is a pill like its neighbours; alone (Zen) it sits at the right under the tabs. */
+  body.cfp-ok .page-toolbar > .sf-cfbtn{
+    display:flex; align-items:center; justify-content:center; position:static; flex:none; margin-left:8px; width:40px; height:36px; padding:0;
+    border-radius:var(--r-pill, 999px); border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); cursor:pointer; }
+  body.cfp-ok .page-toolbar > .sf-cfbtn svg{ width:22px; height:22px; }
+  .cfp-solo{ display:none; }
+  body.cfp-ok .tile-grid > .cfp-solo{ display:flex; grid-column:1/-1; justify-content:flex-end; margin:2px 0 6px; }
+  body.cfp-ok .cfp-solo .sf-cfbtn{
+    display:flex; align-items:center; justify-content:center; width:46px; height:46px; padding:0; box-sizing:border-box;
+    border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-dim); cursor:pointer; }
+  /* The page's tiles, copied into the covers. */
+  .cf-face > .cf-clone, .cf-refl-img > .cf-clone{
+    position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; margin:0 !important; border-radius:0 !important;
+    transform:none !important; pointer-events:none !important; aspect-ratio:auto !important; box-shadow:none !important; filter:none !important; }
+  .cf-clone .gb-card-name{ display:none; }
+  .cf-clone.gb-card .gb-card-icon{ left:50% !important; right:auto !important; top:50% !important; bottom:auto !important; width:56% !important; height:56% !important;
+    transform:translate(-50%,-50%) rotate(22deg) !important; }
   .cfp-host{ grid-column:1/-1; position:relative; height:420px; overflow:hidden; margin:0 -21px; }
-  body.cfp-on #stationsGrid > :not(.lib-tabs):not(.sec-filter):not(.lib-toolbar):not(.cfp-host){ display:none !important; }
+  body.cfp-on #stationsGrid > :not(.lib-tabs):not(.sec-filter):not(.lib-toolbar):not(.cfp-solo):not(.cfp-host){ display:none !important; }
   body.cfp-on #azRail, body.cfp-on #azBubble{ display:none !important; }
   /* The page's own "No artists match" line is for the grid it hides; the row says it itself. */
   body.cfp-on #secFilter .sf-empty{ display:none !important; }
@@ -23248,7 +23265,22 @@
       if(old) old.remove();
       var oldR = reflImg.querySelector('img');
       if(oldR) oldR.remove();
+      Array.prototype.forEach.call(face.querySelectorAll('.cf-clone'), function(n){ n.remove(); });
+      Array.prototype.forEach.call(reflImg.querySelectorAll('.cf-clone'), function(n){ n.remove(); });
       var al = albums[i];
+      // Build 724: a playlist, genre, Zen preset or audiobook shelf -- the cover is a copy of the page's own tile art.
+      if(al.srcEl){
+        face.className = 'cf-face';
+        face.style.background = '';
+        var node = al.srcEl.querySelector ? (al.srcEl.querySelector('.tile-art') || al.srcEl) : al.srcEl;
+        [face, reflImg].forEach(function(host){
+          var c = node.cloneNode(true);
+          c.classList.add('cf-clone');
+          c.removeAttribute('id');
+          host.appendChild(c);
+        });
+        return;
+      }
       var src = artSourceForTracks(al.tracks) || { name: al.album };
       face.className = 'cf-face';
       face.style.background = '';
@@ -23313,7 +23345,7 @@
       capOn = 1 - capOn;
       var c = caps[capOn];
       c.firstChild.textContent = albums[i].album;
-      c.lastChild.textContent = albums[i].artist;
+      c.lastChild.textContent = albums[i].artist || '';
       caps[capOn].classList.add('on');
       caps[1 - capOn].classList.remove('on');
     }
@@ -23328,6 +23360,7 @@
     // A thumbnail is for an album *and* the cover it was made from, so changing or removing a
     // custom cover makes a fresh one rather than showing the old picture from the cache.
     function thumbKey(al){
+      if(al.srcEl) return 'item\n' + al.key;
       var src = artSourceForTracks(al.tracks);
       var custom = src ? customArtFor(src) : '';
       return al.key + '\n' + (custom || '');
@@ -23620,6 +23653,8 @@
       var cover = hitEl && hitEl.closest ? hitEl.closest('.cf-cover') : null;
       var centre = Math.round(target);
       if(cover && root.contains(cover) && +cover.dataset.i === centre && Math.abs(pos - centre) < 0.3){
+        // Build 724: a playlist, genre, preset or shelf opens its page (as its tile does) rather than turning over.
+        if(order === 'items'){ var it = albums[centre]; if(it && it.srcEl && it.srcEl.isConnected) it.srcEl.click(); return; }
         toggleFlip();
         return;
       }
@@ -23630,6 +23665,7 @@
 
     // ---------- the tracklist (back of the cover) ----------
     function toggleFlip(){
+      if(order === 'items') return;
       if(flipped !== null) unflip(); else flip(Math.round(target));
     }
     function flip(i){
@@ -23741,6 +23777,15 @@
     // album title within each artist (opened from My Library > Artists).
     var order = 'album';
     function load(){
+      if(order === 'items'){
+        albums = (hooks.items ? hooks.items() : []) || [];
+        albumIndex = {};
+        albums.forEach(function(a, n){ albumIndex[a.key] = n; });
+        empty.textContent = hooks.emptyText ? hooks.emptyText() : 'Nothing here yet';
+        empty.style.display = albums.length ? 'none' : '';
+        caption.style.display = albums.length ? '' : 'none';
+        return;
+      }
       albums = buildAlbumIndex().filter(function(a){ return a.tracks.length; });
       // Build 721: the page's filter box narrows the row too (portrait Cover Flow on the Library page).
       var filtering = !!(hooks.keep && hooks.filtering && hooks.filtering());
@@ -23797,7 +23842,7 @@
     }
     function indexOfKey(key){
       if(!key) return -1;
-      key = resolveAlbumKey(key);
+      if(order !== 'items') key = resolveAlbumKey(key);
       for(var i = 0; i < albums.length; i++) if(albums[i].key === key) return i;
       return -1;
     }
@@ -23814,7 +23859,7 @@
       // order; opts.artistKey (with opts.artistName) opens on that artist's first album.
       open: function(centerKey, opts){
         opts = opts || {};
-        var newOrder = opts.order === 'artist' ? 'artist' : 'album';
+        var newOrder = opts.order === 'artist' ? 'artist' : opts.order === 'items' ? 'items' : 'album';
         // "Where it was last left" means that album, which moves when the order changes.
         var lastKey = albums[Math.round(target)] ? albums[Math.round(target)].key : null;
         isOpen = true;
@@ -23862,7 +23907,7 @@
         if(!isOpen) return;
         for(var k in live){
           var el = live[k];
-          if(el._album && el._tk !== thumbKey(el._album)) bindCover(el, +k);
+          if(el._album && !el._album.srcEl && el._tk !== thumbKey(el._album)) bindCover(el, +k);
         }
       },
       isOpen: function(){ return isOpen; },
@@ -23871,7 +23916,7 @@
       current: function(){
         var al = albums[clampIndex(Math.round(target))];
         if(!al) return null;
-        return { order: order, key: al.key, artistKey: artistMatchKey(al.artist), artistName: al.artist };
+        return { order: order, key: al.key, artistKey: order === 'items' ? '' : artistMatchKey(al.artist), artistName: al.artist };
       },
       // For tests and debugging.
       _state: function(full){ return { order: order, list: full ? albums.map(function(a){ return a.album + ' / ' + a.artist; }) : undefined, pos: pos, target: target, n: albums.length, center: albums[Math.round(pos)] ? albums[Math.round(pos)].album : null,
@@ -24230,12 +24275,42 @@
     var cfpPending = null;
     var cfpNorm = function(t){ t = String(t || '').toLowerCase(); try{ t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }catch(e){} return t; };
     var cfpTokens = function(){ var i = document.getElementById('secFilterInput'); return cfpNorm(i ? i.value : '').split(/\s+/).filter(Boolean); };
+    // Build 724 (Mark): Playlists, Genres, Audiobooks and Zen too. Their covers are copies of the page's own
+    // tiles (in the page's order, minus what its filter hides); tapping the middle cover or its caption does
+    // what tapping the tile does.
+    var cfpNotes = { playlists: 'No playlists yet', genres: 'No genres to show', audiobooks: 'Nothing to show here', zen: 'No presets to show' };
+    var cfpItems = function(){
+      var tab = cfpTab(), g = stationsGrid, els;
+      if(tab === 'playlists') els = g.querySelectorAll(':scope > .tile[data-entity="playlist"]');
+      else if(tab === 'zen') els = g.querySelectorAll('.zen-row-tiles > .tile');
+      else { els = g.querySelectorAll('.gb-grid > .gb-card'); if(!els.length) els = g.querySelectorAll(':scope > .tile, .gb-grid > .tile'); }
+      var out = [], seen = {};
+      Array.prototype.forEach.call(els, function(el){
+        if(el.hidden || el.classList.contains('sf-hide')) return;
+        var n = el.querySelector('.tile-name, .gb-card-name'), sb = el.querySelector('.tile-sub');
+        var title = n ? n.textContent.trim() : '';
+        if(!title) return;
+        var key = (el.dataset && (el.dataset.key || el.dataset.genre)) || title;
+        if(seen[key]) key = key + '#' + out.length;
+        seen[key] = 1;
+        out.push({ key: key, album: title, artist: sb ? sb.textContent.trim() : '', tracks: [], srcEl: el });
+      });
+      return out;
+    };
     var coverFlowPort = createCoverFlow(cfpHost, {
-      onCaptionTap: function(al, ord){ openFromCaption(al, ord); },
+      onCaptionTap: function(al, ord){
+        if(ord === 'items'){ if(al.srcEl && al.srcEl.isConnected) al.srcEl.click(); return; }
+        openFromCaption(al, ord);
+      },
       keep: function(al){ var h = cfpNorm(al.album + ' ' + al.artist); return cfpTokens().every(function(x){ return h.indexOf(x) >= 0; }); },
-      filtering: function(){ return cfpTokens().length > 0; }
+      filtering: function(){ return cfpTokens().length > 0; },
+      items: cfpItems,
+      emptyText: function(){ return cfpNotes[cfpTab()] || 'Nothing to show here'; }
     });
-    var cfpTab = function(){ var t = libTabNow(); return (t === 'albums' || t === 'artists') ? t : null; };
+    var cfpTabs = { artists: 1, albums: 1, playlists: 1, genres: 1, audiobooks: 1, zen: 1 };
+    var cfpTab = function(){ var t = libTabNow(); return cfpTabs[t] ? t : null; };
+    var cfpLandTab = function(){ var t = cfpTab(); return (t === 'albums' || t === 'artists') ? t : null; };
+    var cfpMem = {};   // the item in front on each tab, for coming back to it
     var cfpAllowed = function(){ return !!cfpTab() && !rotateLockQuery.matches && !document.body.classList.contains('rotate-lock'); };
     var cfpShowing = function(){ return cfPortOn && cfpAllowed() && cfpHost.isConnected; };
     var cfpFit = function(){
@@ -24247,7 +24322,57 @@
       var h = Math.max(240, Math.round(floor - top - 6));
       if(cfpHost._h !== h){ cfpHost._h = h; cfpHost.style.height = h + 'px'; }
     };
-    var cfpBtn = function(){ var bar = document.getElementById('secFilter'); return bar ? bar.querySelector('.sf-cfbtn') : null; };
+    var CFP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><mask id="cfIcoMask3"><rect width="24" height="24" fill="#fff"/><path fill="#000" d="M10.6 8.2l4.6-1.1v6.6a1.7 1.5 0 1 1-1-1.35V9.4l-2.6.65v4.85a1.7 1.5 0 1 1-1-1.35z"/></mask></defs><rect x="6.6" y="5" width="10.8" height="14" rx="1" fill="currentColor" mask="url(#cfIcoMask3)"/><rect x="3.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="18.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="1" y="8.4" width="1.5" height="7.2" fill="currentColor"/><rect x="21.5" y="8.4" width="1.5" height="7.2" fill="currentColor"/></svg>';
+    var cfpMakeBtn = function(){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'sf-cfbtn'; b.title = 'Cover Flow';
+      b.setAttribute('aria-label', 'Cover Flow'); b.setAttribute('aria-pressed', 'false');
+      b.innerHTML = CFP_SVG;
+      return b;
+    };
+    // Where the button sits: beside the filter box (Albums, Artists, Genres, Audiobooks), at the end of the
+    // sort row (Playlists), or in a row of its own under the tabs (Zen, or a page with neither).
+    var cfpBtn = function(){
+      var tab = cfpTab(), g = stationsGrid, b;
+      if(!tab) return null;
+      var solo = g.querySelector(':scope > .cfp-solo');
+      if(tab === 'albums' || tab === 'artists'){
+        if(solo) solo.remove();
+        var bar = document.getElementById('secFilter');
+        return bar ? bar.querySelector('.sf-cfbtn') : null;
+      }
+      var host = null;
+      if(tab === 'genres' || tab === 'audiobooks'){
+        var fb = g.querySelector(':scope > .sec-filter');
+        if(fb) host = fb;
+      } else if(tab === 'playlists'){
+        var tb = g.querySelector(':scope > .lib-toolbar');
+        if(tb && !tb.hidden) host = tb;
+      }
+      if(host){
+        if(solo) solo.remove();
+        b = host.querySelector(':scope > .sf-cfbtn');
+        if(!b){ b = cfpMakeBtn(); host.appendChild(b); }
+        return b;
+      }
+      if(!solo){
+        var tabs = g.querySelector(':scope > .lib-tabs');
+        if(!tabs) return null;
+        solo = document.createElement('div');
+        solo.className = 'cfp-solo';
+        solo.appendChild(cfpMakeBtn());
+        g.insertBefore(solo, tabs.nextSibling);
+      }
+      return solo.querySelector('.sf-cfbtn');
+    };
+    var cfpBtnState = function(){
+      var ok = cfpAllowed(), on = ok && cfPortOn, b = ok ? cfpBtn() : null;
+      if(!b) return;
+      if(b.classList.contains('on') !== on) b.classList.toggle('on', on);
+      var lbl = on ? 'Cover Flow on, tap for the grid' : 'Cover Flow';
+      if(b.getAttribute('aria-label') !== lbl){ b.setAttribute('aria-label', lbl); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    };
+    window.__cfpBtn = function(){ try{ cfpBtnState(); }catch(e){} };
     document.addEventListener('click', function(e){
       var t = e.target && e.target.closest ? e.target.closest('.sf-cfbtn') : null;
       if(!t) return;
@@ -24259,13 +24384,9 @@
       var B = document.body.classList, ok = cfpAllowed(), on = ok && cfPortOn;
       if(B.contains('cfp-ok') !== ok) B.toggle('cfp-ok', ok);
       if(B.contains('cfp-on') !== on) B.toggle('cfp-on', on);
-      var b = ok ? cfpBtn() : null;
-      if(b){
-        if(b.classList.contains('on') !== on) b.classList.toggle('on', on);
-        var lbl = on ? 'Cover Flow on, tap for the grid' : 'Cover Flow';
-        if(b.getAttribute('aria-label') !== lbl){ b.setAttribute('aria-label', lbl); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
-      }
+      cfpBtnState();
       if(!on){
+        if(cfpLast && coverFlowPort.isOpen()){ var cm = coverFlowPort.current(); if(cm) cfpMem[cfpLast.tab] = cm.key; }
         if(coverFlowPort.isOpen()) coverFlowPort.close();
         if(cfpHost.isConnected) cfpHost.remove();
         cfpLast = null;
@@ -24281,10 +24402,15 @@
       clearTimeout(cfpSync._fit); cfpSync._fit = setTimeout(function(){ if(cfpShowing()){ cfpFit(); setTimeout(function(){ if(cfpShowing()) cfpFit(); }, 400); } }, 90);
       var opts = from || cfpPending;
       cfpPending = null;
+      if(cfpLast && cfpLast.tab !== tab && coverFlowPort.isOpen()){ var cm2 = coverFlowPort.current(); if(cm2) cfpMem[cfpLast.tab] = cm2.key; }
       if(!coverFlowPort.isOpen() || !cfpLast || cfpLast.tab !== tab || opts){
-        var o = opts ? { order: opts.order, atTop: !!opts.atTop, artistKey: opts.artistKey, artistName: opts.artistName } : { order: tab === 'artists' ? 'artist' : 'album', atTop: true };
-        if(!opts) o.order = tab === 'artists' ? 'artist' : 'album';
-        coverFlowPort.open(opts ? opts.key || null : null, o);
+        var ord = tab === 'artists' ? 'artist' : tab === 'albums' ? 'album' : 'items';
+        var o = opts ? { order: opts.order, atTop: !!opts.atTop, artistKey: opts.artistKey, artistName: opts.artistName } : { order: ord, atTop: true };
+        if(!opts) o.order = ord;
+        var openKey = opts ? opts.key || null : null;
+        // Back on a tab (from an album's page, say): the item that was in front.
+        if(!opts && cfpMem[tab]){ openKey = cfpMem[tab]; o.atTop = false; }
+        coverFlowPort.open(openKey, o);
         window.scrollTo(0, 0);
       } else {
         coverFlowPort.refresh();
@@ -24310,7 +24436,11 @@
     };
     window.__cfpSync = function(){ try{ cfpSync(); }catch(e){ noteAppError(e); } };
     window.__cfpState = function(){ return { on: cfPortOn, showing: cfpShowing(), open: coverFlowPort.isOpen(), cur: coverFlowPort.current() }; };
-    window.__cfpCurrent = function(){ return (cfPortOn && cfpTab() && cfpHost.isConnected && coverFlowPort.isOpen()) ? coverFlowPort.current() : null; };
+    window.__cfpCurrent = function(){
+      if(!(cfPortOn && cfpLandTab() && cfpHost.isConnected && coverFlowPort.isOpen())) return null;
+      var c = coverFlowPort.current();
+      return (c && c.order !== 'items') ? c : null;
+    };
     window.__cfpRefresh = function(){ if(cfpShowing()) try{ coverFlowPort.refresh(); }catch(e){} };
     window.__cfpArtChanged = function(){ try{ coverFlowPort.artChanged(); }catch(e){} };
     window.__cfpPlaying = function(){ try{ coverFlowPort.syncPlaying(); }catch(e){} };
@@ -24322,7 +24452,7 @@
       var cfpRO = new ResizeObserver(function(){ if(cfpShowing()) cfpFit(); });
       var cfpWatched = [];
       var cfpWatch = function(){
-        var els = [stationsGrid.querySelector(':scope > .lib-tabs'), document.getElementById('secFilter'), stationsGrid.querySelector(':scope > .lib-toolbar'),
+        var els = [stationsGrid.querySelector(':scope > .lib-tabs'), document.getElementById('secFilter'), stationsGrid.querySelector(':scope > .sec-filter'), stationsGrid.querySelector(':scope > .cfp-solo'), stationsGrid.querySelector(':scope > .lib-toolbar'),
           document.querySelector('.player-bar'), document.querySelector('.mobile-nav'), document.querySelector('.layout')];
         els.forEach(function(e){ if(e && cfpWatched.indexOf(e) < 0){ cfpWatched.push(e); cfpRO.observe(e); } });
       };
@@ -24330,15 +24460,18 @@
     }
     // Typing in the filter box narrows the row.
     document.addEventListener('input', function(e){
-      if(e.target && e.target.id === 'secFilterInput' && cfpShowing()){
-        clearTimeout(cfpSync._t); cfpSync._t = setTimeout(function(){ if(cfpShowing()) coverFlowPort.refresh(); }, 140);
+      var bar = e.target && e.target.closest ? e.target.closest('.sec-filter') : null;
+      if(bar && cfpShowing()){
+        // Albums and Artists narrow here; the other pages narrow their own tiles first, which the row then copies.
+        var wait = (cfpTab() === 'albums' || cfpTab() === 'artists') ? 140 : 360;
+        clearTimeout(cfpSync._t); cfpSync._t = setTimeout(function(){ if(cfpShowing()) coverFlowPort.refresh(); }, wait);
       }
     });
     if(window.MutationObserver) new MutationObserver(function(){ try{ cfpSync(null, true); }catch(e){ noteAppError(e); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     rotateLockQuery.addEventListener && rotateLockQuery.addEventListener('change', function(){
       // Build 721: sideways with the page's Cover Flow on -> the full-screen Cover Flow, on the same album.
       var carry = null;
-      if(rotateLockQuery.matches && cfPortOn && cfpTab() && !document.body.classList.contains('rotate-lock')) carry = true;
+      if(rotateLockQuery.matches && cfPortOn && cfpLandTab() && !document.body.classList.contains('rotate-lock')) carry = true;
       setLandAlbumsOpen(false);
       if(carry) setTimeout(function(){ if(rotateLockQuery.matches && cfPortOn && !document.body.classList.contains('rotate-lock')) openCoverFlowFromPage(); }, 80);
       else if(!rotateLockQuery.matches) setTimeout(window.__cfpSync, 120);
@@ -37397,6 +37530,7 @@
       tb.hidden = !Array.prototype.some.call(hdrRight.children, function(el){ return !el.hidden && el.style.display !== 'none' && getComputedStyle(el).display !== 'none'; });
       if(anc.parent === stationsGrid) stationsGrid.style.setProperty('--lib-rg', (parseFloat(getComputedStyle(stationsGrid).rowGap) || 0) + 'px');
       if(window.__sfTune) window.__sfTune();
+      if(window.__cfpBtn) window.__cfpBtn();   // build 724: Cover Flow's button rides in Playlists' sort row
     } finally { tbBusy = false; }
   }
   (function(){
