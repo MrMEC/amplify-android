@@ -72,6 +72,21 @@ async def run(b, scheme, car):
     print(T, 'cf', cf)
     cfv = json.loads(cf)
     check(cfv[0][0] < cfv[0][1] and cfv[1] == '0.5', f'{T} Cover Flow on Albums follows the size and reflection settings {cfv}')
+    # build 720: Cover Flow's own corner radius, independent of the Shape menu
+    rad = await pg.evaluate("[document.getElementById('flowRadiusRange').value, document.getElementById('flowRadiusRange').max, document.getElementById('flowRadiusVal').textContent, JSON.parse(localStorage.getItem('radioPlayerCarousel')).radius]")
+    check(rad[3] is None and rad[2] == rad[0] + ' px', f'{T} before touching it the slider shows the Shape radius and nothing is saved {rad}')
+    art = "getComputedStyle(__t.ev('npHero').querySelector('.nph-art')).borderTopLeftRadius"
+    for v in (0, 40):
+        await setr('flowRadiusRange', v)
+        got = await pg.evaluate(art + " + ' ' + getComputedStyle(__t.ev('npHero').querySelector('.nph-refl')).borderTopLeftRadius")
+        check(got.split()[0] == f'{v}px' and (await saved()).get('radius') == v, f'{T} radius {v}: cover {got}')
+        await pg.screenshot(path=f'{SH}/flowsl-{scheme}-radius{v}.png')
+    await pg.evaluate("document.documentElement.style.setProperty('--r-card', '3px'); document.documentElement.style.setProperty('--r-tile', '3px')"); await pg.wait_for_timeout(200)
+    got = await pg.evaluate(art)
+    check(got == '40px', f'{T} changing the Shape radius does not touch Cover Flow ({got})')
+    cfr = await pg.evaluate("""__t.ev("(function(){ var host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:420px'; document.body.appendChild(host); var cf = createCoverFlow(host, {}); cf.open(null, {}); var out = getComputedStyle(document.createElement('div')); var d = document.createElement('div'); d.className = 'cf-face'; document.body.appendChild(d); var r = getComputedStyle(d).borderTopLeftRadius; d.remove(); host.remove(); return r; })()")""")
+    check(cfr == '40px', f'{T} Cover Flow on Albums uses it too ({cfr})')
+    await pg.evaluate("document.documentElement.style.removeProperty('--r-card'); document.documentElement.style.removeProperty('--r-tile')")
     # reload: values kept; legacy Large still reads as 230
     check(not errs, f'{T} no page errors {errs[:2]}')
     await ctx.close()
