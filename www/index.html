@@ -7793,7 +7793,7 @@
   #settingsPanel [data-set-page="home-carousel"] .set-desc{ display:none !important; }
   #settingsPanel [data-set-page="home-carousel"] .settings-row:not(.settings-row--stack){ flex-wrap:nowrap; }
   #settingsPanel [data-set-page="home-carousel"] .settings-row > .set-text{ flex:1 1 auto; min-width:0; }
-  [data-set-page="home-carousel"] .car-tilt-row #flowTiltLabel{ white-space:nowrap; flex:none; }
+  [data-set-page="home-carousel"] .car-tilt-row #flowTiltLabel, [data-set-page="home-carousel"] .car-tilt-row #flowSizeLabel, [data-set-page="home-carousel"] .car-tilt-row #flowShadeLabel{ white-space:nowrap; flex:none; }
   [data-set-page="home-carousel"] .settings-label{ font-size:14px; }
   [data-set-page="home-carousel"] .set-sub{ margin:12px 0 0 !important; }
   /* The five looks in one row: a small picture over each name. */
@@ -7809,8 +7809,8 @@
   .car-seg button[aria-pressed="true"]{ background:var(--accent); color:var(--accent-text, #fff); }
   #settingsPanel [data-set-page="home-carousel"] select.car-seg-src{ display:none !important; }
   /* Tilt: name, value and slider on one line. */
-  [data-set-page="home-carousel"] .settings-row--stack.car-tilt-row{ flex-direction:row !important; align-items:center !important; }
-  [data-set-page="home-carousel"] .car-tilt-row #flowTiltRange{ flex:1 1 auto; min-width:0; }
+  [data-set-page="home-carousel"] .settings-row--stack.car-tilt-row{ flex-direction:column !important; align-items:stretch !important; row-gap:2px !important; }   /* build 718: size, tilt and shadow sliders stacked, full width */
+  [data-set-page="home-carousel"] .car-tilt-row #flowTiltRange, [data-set-page="home-carousel"] .car-tilt-row #flowSizeRange, [data-set-page="home-carousel"] .car-tilt-row #flowShadeRange{ flex:1 1 auto; min-width:0; }
   [data-set-page="home-carousel"] .car-reset-row{ flex-direction:row !important; align-items:center !important; justify-content:space-between; }
   [data-set-page="home-carousel"] .car-reset-row #carouselResetBtn{ margin:0 !important; width:auto; padding:8px 14px; font-size:13px; }
   .shape-preview{ display:flex; align-items:flex-end; gap:16px; padding:16px; margin:6px 0 0; background:var(--panel); border:1px solid var(--border); border-radius:var(--r-card); }
@@ -10257,17 +10257,18 @@
       <div id="carouselFlowOpts" hidden>
         <h3 class="set-sub">Cover Flow</h3>
         <div class="set-desc set-desc-block">Used by the Flow carousel on Home, and by Albums when you turn your phone sideways.</div>
-        <div class="settings-row">
-          <div class="set-text"><span class="settings-label" id="flowSizeLabel">Cover Flow cover size</span></div>
-          <select class="settings-select" id="flowSizeSelect" aria-labelledby="flowSizeLabel">
-            <option value="s">Small</option>
-            <option value="m">Medium</option>
-            <option value="l">Large</option>
-          </select>
+        <!-- Build 718 (Mark): cover size and shadow transparency are sliders. -->
+        <div class="settings-row settings-row--stack car-tilt-row">
+          <span class="settings-label" id="flowSizeLabel">Cover Flow cover size <span class="font-size-val" id="flowSizeVal">200 px</span></span>
+          <input type="range" class="font-range" id="flowSizeRange" min="120" max="260" step="5" value="200" aria-labelledby="flowSizeLabel">
         </div>
         <div class="settings-row settings-row--stack car-tilt-row">
           <span class="settings-label" id="flowTiltLabel">Cover Flow tilt <span class="font-size-val" id="flowTiltVal">66&deg;</span></span>
           <input type="range" class="font-range" id="flowTiltRange" min="0" max="90" step="2" value="66" aria-labelledby="flowTiltLabel">
+        </div>
+        <div class="settings-row settings-row--stack car-tilt-row">
+          <span class="settings-label" id="flowShadeLabel">Cover Flow shadow transparency <span class="font-size-val" id="flowShadeVal">0%</span></span>
+          <input type="range" class="font-range" id="flowShadeRange" min="0" max="100" step="5" value="0" aria-labelledby="flowShadeLabel">
         </div>
         <div class="settings-row">
           <div class="set-text"><span class="settings-label" id="flowReflectLabel">Cover Flow reflection</span><span class="set-desc">A soft mirror image under the covers</span></div>
@@ -13204,10 +13205,11 @@
     var d = { mode: 'slides', size: 'm', tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true };
     try{ var v = JSON.parse(localStorage.getItem('radioPlayerCarousel') || 'null');
       if(v && typeof v === 'object'){ if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize; if(v.textPos === 'above') d.textPos = 'above'; if(v.frame === true) d.frame = true; if(v.flowInfo === false) d.flowInfo = false; if(v.heading === true) d.heading = true; if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit') d.mode = v.mode; if(v.size === 's' || v.size === 'm' || v.size === 'l') d.size = v.size;
+        if(typeof v.sizePx === 'number') d.sizePx = v.sizePx; if(typeof v.shadeT === 'number') d.shadeT = v.shadeT;
         if(typeof v.tilt === 'number') d.tilt = v.tilt; if(typeof v.reflect === 'boolean') d.reflect = v.reflect; } }catch(e){}
     return d;
   }
-  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
+  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.sizePx || 0, c.shadeT || 0, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
   function thBgSig(p){
     p = p || {};
     if(p.mode === 'solid' && p.color) return 's:' + p.color;
@@ -23048,7 +23050,7 @@
       x: ad < 1 ? d * C : sgn * (C + (ad - 1) * G),
       z: -near * D,
       r: -sgn * near * rot,
-      shade: Math.min(0.62, near * 0.2 + Math.max(0, ad - 1) * 0.085)
+      shade: Math.min(0.62, near * 0.2 + Math.max(0, ad - 1) * 0.085) * flowShadeK()
     };
   }
   // How many covers fit on each side of the middle one in a row W px wide.
@@ -23057,6 +23059,10 @@
     return Math.max(2, Math.min(G > 0 ? Math.ceil((W / 2 - C) / G) + 1 : 4, 14));
   }
   function flowCfg(){ return (typeof carouselCfg !== 'undefined' && carouselCfg) || { size: 'l', tilt: 66, reflect: true }; }
+  // Build 718 (Mark): the cover size is a slider (px; older Small / Medium / Large still read as 170 / 200 / 230),
+  // and the side covers' shadow has a transparency (0 = as before, 100 = no shadow).
+  function flowSize(c){ c = c || flowCfg(); return (typeof c.sizePx === 'number' && c.sizePx > 0) ? c.sizePx : (CAROUSEL_SIZES[c.size] || 200); }
+  function flowShadeK(){ var t = flowCfg().shadeT; return (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1; }
   function createCoverFlow(host, hooks){
     hooks = hooks || {};
     var ROT = 66;                 // degrees a side cover is turned in
@@ -23130,7 +23136,7 @@
       root.classList.toggle('cf-nocap', capOff);
       var CAP_H = capOff ? 0 : 44;
       var roomFor = function(sz){ return cfg.reflect ? Math.max(8, Math.round(sz * 0.42) - 60) : 8; };
-      S = CAROUSEL_SIZES[cfg.size] || 200;
+      S = flowSize(cfg);
       S = Math.round(Math.max(60, Math.min(S, W * 0.42)));
       while(S > 60 && S + roomFor(S) + CAP_H > H - 16) S--;
       var block = S + roomFor(S) + CAP_H;
@@ -58276,7 +58282,7 @@
   var CAROUSEL_KEY = 'radioPlayerCarousel';
   var CAROUSEL_SIZES = { s: 170, m: 200, l: 230 };
   function carouselLoad(){
-    var d = { mode: 'slides', size: 'm', tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true };
+    var d = { mode: 'slides', size: 'm', sizePx: 0, shadeT: 0, tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true };
     try{
       var v = JSON.parse(localStorage.getItem(CAROUSEL_KEY) || 'null');
       if(v && v.frame === true) d.frame = true;   // build 701: Editorial's Framed card style
@@ -58288,6 +58294,8 @@
         if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize;
         if(v.heading === true) d.heading = true;
         if(CAROUSEL_SIZES[v.size]) d.size = v.size;
+        if(typeof v.sizePx === 'number' && v.sizePx >= 120 && v.sizePx <= 260) d.sizePx = Math.round(v.sizePx);   // build 718: slider
+        if(typeof v.shadeT === 'number' && v.shadeT >= 0 && v.shadeT <= 100) d.shadeT = Math.round(v.shadeT);   // build 718
         if(typeof v.tilt === 'number' && v.tilt >= 0 && v.tilt <= 90) d.tilt = v.tilt;   // build 703: 0-90 (was 30-80)
         if(typeof v.reflect === 'boolean') d.reflect = v.reflect;
       }
@@ -58650,7 +58658,7 @@
   function heroPaintAround(){
     var i = heroIndex();
     // Flow: the covers that can be seen each side; Slides: the neighbours.
-    var r = heroFlowOn() ? Math.min(6, coverFlowReach(npHero.clientWidth || window.innerWidth || 390, CAROUSEL_SIZES[carouselCfg.size] || 200)) : 1;
+    var r = heroFlowOn() ? Math.min(6, coverFlowReach(npHero.clientWidth || window.innerWidth || 390, flowSize(carouselCfg))) : 1;
     for(var j = i - r; j <= i + r; j++) paintHeroSlide(heroSlides[j]);
     if(heroFlowOn()) syncHeroFlowInfo();
     else syncHeroProgress();
@@ -58828,7 +58836,7 @@
     while(next && (getComputedStyle(next).display === 'none' || !next.getBoundingClientRect().height)) next = next.nextElementSibling;
     if(!k || !ln || !next) return;
     var cur = npHeroFlowInfo._dy || 0;
-    var size = CAROUSEL_SIZES[carouselCfg.size] || 200;
+    var size = flowSize(carouselCfg);
     var coverBottom = npHeroTrack.getBoundingClientRect().top + size;
     var below = next.getBoundingClientRect().top;
     // Build 560 (Mark): the whole block (kind, one-line title, the song line's room) is centred, so
@@ -58867,7 +58875,7 @@
   // toward it and set back; the rest wait out of sight.
   function layoutHeroFlow(instant, at){
     if(!heroFlowOn() || !heroSlides.length) return;
-    var i = at == null ? heroIndex() : at, ci = Math.round(i), size = CAROUSEL_SIZES[carouselCfg.size] || 200;
+    var i = at == null ? heroIndex() : at, ci = Math.round(i), size = flowSize(carouselCfg);
     var reach = Math.min(6, coverFlowReach(npHero.clientWidth || window.innerWidth || 390, size));
     var snap = [];
     heroSlides.forEach(function(sl, k){
@@ -58926,7 +58934,7 @@
     var flowDrag = null, flowRaf = 0;
     // Build 557 (Mark: too fast now): about a third of a cover's width of travel per cover (between
     // build 551's 90px and 556's 42px at Medium).
-    function flowPxPerCover(){ return Math.max(24, (CAROUSEL_SIZES[carouselCfg.size] || 200) * 0.33); }
+    function flowPxPerCover(){ return Math.max(24, (flowSize(carouselCfg)) * 0.33); }
     function flowRubber(p){
       var max = heroSlides.length - 1, R = 1.2;
       if(p < 0) return -R * (1 - Math.exp(p / R));
@@ -59055,7 +59063,7 @@
     var frameWas = npHero.classList.contains('nph-framed');
     npHero.classList.toggle('nph-framed', carouselCfg.mode === 'edit' && !!carouselCfg.frame);
     if(frameWas !== npHero.classList.contains('nph-framed')) heroSlides.forEach(function(sl){ sl._artDone = false; });
-    var size = CAROUSEL_SIZES[carouselCfg.size] || 200;
+    var size = flowSize(carouselCfg);
     var reflWas = npHero.classList.contains('nph-reflect');
     npHero.classList.toggle('nph-flow', flow);
     npHero.classList.toggle('nph-reflect', flow && carouselCfg.reflect);
@@ -59081,7 +59089,8 @@
   (function(){
     var sw = document.getElementById('carouselSwitch');
     var opts = document.getElementById('carouselFlowOpts');
-    var sizeSel = document.getElementById('flowSizeSelect');
+    var sizeRng = document.getElementById('flowSizeRange'), sizeVal = document.getElementById('flowSizeVal');
+    var shadeRng = document.getElementById('flowShadeRange'), shadeVal = document.getElementById('flowShadeVal');
     var tilt = document.getElementById('flowTiltRange'), tiltVal = document.getElementById('flowTiltVal');
     var refl = document.getElementById('flowReflectSelect');
     var cardOpts = document.getElementById('carouselCardOpts'), cardSizeSel = document.getElementById('carouselCardSizeSelect'), editOpts = document.getElementById('carouselEditOpts'), posSel = document.getElementById('carouselTextPosSelect'), headSel = document.getElementById('carouselHeadingSelect');
@@ -59095,7 +59104,10 @@
       });
       // Build 603 (Mark): these are Cover Flow's settings too, so they always show.
       if(opts) opts.hidden = false;
-      if(sizeSel) sizeSel.value = carouselCfg.size;
+      if(sizeRng) sizeRng.value = String(flowSize(carouselCfg));
+      if(sizeVal) sizeVal.textContent = flowSize(carouselCfg) + ' px';
+      if(shadeRng) shadeRng.value = String(carouselCfg.shadeT || 0);
+      if(shadeVal) shadeVal.textContent = (carouselCfg.shadeT || 0) + '%';
       if(tilt) tilt.value = String(carouselCfg.tilt);
       if(tiltVal) tiltVal.textContent = carouselCfg.tilt + '\u00b0';
       if(refl) refl.value = carouselCfg.reflect ? 'on' : 'off';
@@ -59118,7 +59130,17 @@
         save(); show(); applyCarousel(prev);
       });
     });
-    if(sizeSel) sizeSel.addEventListener('change', function(){ if(CAROUSEL_SIZES[sizeSel.value]){ carouselCfg.size = sizeSel.value; save(); applyCarousel(); } });
+    if(sizeRng) sizeRng.addEventListener('input', function(){
+      var v = parseInt(sizeRng.value, 10); carouselCfg.sizePx = Math.max(120, Math.min(260, isNaN(v) ? 200 : v));
+      if(sizeVal) sizeVal.textContent = carouselCfg.sizePx + ' px';
+      save(); applyCarousel(); if(heroFlowOn()) layoutHeroFlow(true); centerHeroFlowInfoSoon();
+      if(typeof coverFlow !== 'undefined' && coverFlow && coverFlow.relayout) coverFlow.relayout();
+    });
+    if(shadeRng) shadeRng.addEventListener('input', function(){
+      var v = parseInt(shadeRng.value, 10); carouselCfg.shadeT = Math.max(0, Math.min(100, isNaN(v) ? 0 : v));
+      if(shadeVal) shadeVal.textContent = carouselCfg.shadeT + '%';
+      save(); if(heroFlowOn()) layoutHeroFlow(true);
+    });
     if(tilt) tilt.addEventListener('input', function(){
       var tv = parseInt(tilt.value, 10); carouselCfg.tilt = Math.max(0, Math.min(90, isNaN(tv) ? 66 : tv));
       if(tiltVal) tiltVal.textContent = carouselCfg.tilt + '\u00b0';
@@ -59154,6 +59176,8 @@
       carouselCfg.flowInfo = c.flowInfo !== false;
       if(typeof c.heading === 'boolean') carouselCfg.heading = c.heading;
       if(CAROUSEL_SIZES[c.size]) carouselCfg.size = c.size;
+      carouselCfg.sizePx = (typeof c.sizePx === 'number' && c.sizePx >= 120 && c.sizePx <= 260) ? Math.round(c.sizePx) : 0;
+      carouselCfg.shadeT = (typeof c.shadeT === 'number' && c.shadeT >= 0 && c.shadeT <= 100) ? Math.round(c.shadeT) : 0;
       if(typeof c.tilt === 'number') carouselCfg.tilt = Math.max(0, Math.min(90, c.tilt));
       if(typeof c.reflect === 'boolean') carouselCfg.reflect = c.reflect;
       save(); show(); applyCarousel(prev);
@@ -59166,8 +59190,7 @@
     var page = document.querySelector('[data-set-page="home-carousel"]');
     if(!page) return;
     // Short names, so a label and its choices fit on one line.
-    var SHORT = { carouselCardSizeSelect: ['Card size', { s: 'S', m: 'M', l: 'L' }], flowSizeSelect: ['Cover size', { s: 'S', m: 'M', l: 'L' }],
-      carouselTextPosSelect: ['Text', { below: 'Below', above: 'Above' }], carouselFrameSelect: ['Style', { plain: 'Plain', framed: 'Framed' }] };
+    var SHORT = { carouselCardSizeSelect: ['Card size', { s: 'S', m: 'M', l: 'L' }],       carouselTextPosSelect: ['Text', { below: 'Below', above: 'Above' }], carouselFrameSelect: ['Style', { plain: 'Plain', framed: 'Framed' }] };
     var desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
     Object.keys(SHORT).forEach(function(id){
       var sel = document.getElementById(id); if(!sel || !desc) return;
@@ -59186,7 +59209,7 @@
       sel.addEventListener('change', paint);
       sel.classList.add('car-seg-src'); sel.parentNode.insertBefore(seg, sel.nextSibling); paint();
     });
-    [['flowTiltLabel', 'Tilt'], ['flowReflectLabel', 'Reflection']].forEach(function(x){
+    [['flowSizeLabel', 'Cover size'], ['flowTiltLabel', 'Tilt'], ['flowShadeLabel', 'Shadow transparency'], ['flowReflectLabel', 'Reflection']].forEach(function(x){
       var el = document.getElementById(x[0]); if(!el) return;
       var val = el.querySelector('.font-size-val'); el.textContent = x[1] + ' '; if(val) el.appendChild(val);
     });
