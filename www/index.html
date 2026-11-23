@@ -997,9 +997,33 @@
   body.cfp-ok .tile-grid > .sec-filter.cfp-nobtn{ padding-right:0; }
   .cfp-solo{ display:none; }
   body.cfp-ok .tile-grid > .cfp-solo{ display:flex; grid-column:1/-1; justify-content:flex-end; margin:2px 0 6px; }
-  body.cfp-ok .cfp-solo .sf-cfbtn{
+  body.cfp-ok .cfp-solo .sf-cfbtn, body.cfp-ok .cfp-solo .zen-tut-btn{
     display:flex; align-items:center; justify-content:center; width:46px; height:46px; padding:0; box-sizing:border-box;
     border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-dim); cursor:pointer; }
+  /* Build 727 (Mark): Zen's tutorial button, left of Cover Flow (same size, border and colour). */
+  body.cfp-ok .cfp-solo .zen-tut-btn{ margin-right:8px; }
+  .zen-tut-btn svg{ width:26px; height:26px; display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  /* The Zen walkthrough's little pictures (inside the Tour card). */
+  .zt-demo{ margin:-2px 0 16px; padding:12px; border-radius:12px; background:var(--panel-2); border:1px solid var(--border); }
+  .zt-demo svg{ fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .zt-chips{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .zt-chip{ display:inline-flex; align-items:center; gap:6px; padding:8px 12px 8px 10px; border-radius:999px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text-dim); font-size:13.5px; font-weight:700; white-space:nowrap; }
+  .zt-chip svg{ width:18px; height:18px; flex:none; }
+  .zt-chip.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
+  .zt-sliders{ display:flex; flex-direction:column; gap:12px; }
+  .zt-slider{ display:flex; align-items:center; gap:12px; color:var(--text); }
+  .zt-slider svg{ width:22px; height:22px; flex:none; }
+  .zt-track{ position:relative; flex:1; height:6px; border-radius:3px; background:var(--border); }
+  .zt-track i{ position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--accent); }
+  .zt-track i::after{ content:''; position:absolute; right:-9px; top:50%; width:18px; height:18px; margin-top:-9px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--panel-2); }
+  .zt-save{ display:flex; align-items:center; justify-content:center; gap:14px; }
+  .zt-new{ display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; }
+  .zt-new b{ font-size:12.5px; font-weight:700; color:var(--text); white-space:nowrap; }
+  .zt-new-art{ width:64px; height:64px; border-radius:12px; display:flex; align-items:center; justify-content:center; border:1.5px dashed var(--text-dim); color:var(--text-dim); }
+  .zt-new-art svg{ width:26px; height:26px; }
+  .zt-new-art.zt-mine{ border:0; background:linear-gradient(160deg,#1d3b5a,#0d1b2e 60%,#2d4a3a); }
+  .zt-arrow{ width:22px; height:22px; flex:none; color:var(--text-dim); margin-bottom:22px; }
   /* The page's tiles, copied into the covers. */
   .cf-face > .cf-clone, .cf-refl-img > .cf-clone{
     position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; margin:0 !important; border-radius:0 !important;
@@ -24434,6 +24458,15 @@
         solo.className = 'cfp-solo';
         solo.appendChild(cfpMakeBtn());
         g.insertBefore(solo, tabs.nextSibling);
+      }
+      // Build 727 (Mark): on Zen, a tutorial button sits to the left of Cover Flow and opens the 3-step "make a mix" walkthrough.
+      if(tab === 'zen' && !solo.querySelector('.zen-tut-btn')){
+        var tb2 = document.createElement('button');
+        tb2.type = 'button'; tb2.className = 'zen-tut-btn'; tb2.title = 'How to make a Zen mix';
+        tb2.setAttribute('aria-label', 'How to make a Zen mix');
+        tb2.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></svg>';
+        tb2.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ window.__amplifyTour.zen(); }catch(err){} });
+        solo.insertBefore(tb2, solo.firstChild);
       }
       return solo.querySelector('.sf-cfbtn');
     };
@@ -61095,6 +61128,35 @@
           if(window.scrollY > 0 && document.body.classList.contains('hdr-hidden')){ window.scrollTo(0, 0); document.body.classList.remove('hdr-hidden'); setTimeout(place, 160); setTimeout(place, 320); }
           return document.getElementById('hamburgerBtn') || document.getElementById('settingsFab'); } }
     ];
+    // Build 727 (Mark): the Zen "how to make a mix" walkthrough uses this same card. `cur` is the
+    // list of steps being shown: the welcome tour's STEPS, or ZEN_STEPS from Zen's tutorial button.
+    // Only the welcome tour speaks, remembers "Don't show this again" and offers it.
+    var ZEN_STEPS = [
+      { icon: svg('<path d="M9 18V6.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+        title: 'Pick your sounds',
+        text: 'Tap any sound under Sounds on this page to start Zen with it. Then tap the mixer button, on the left of the play button, to bring in more: up to five play at once.',
+        extra: '<div class="zt-demo zt-chips" aria-hidden="true">'
+          + '<span class="zt-chip on"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 18 9.5a3 3 0 0 1-.5 5.9z"/><path d="M8.5 18.5l-1 2M12.5 18.5l-1 2M16.5 18.5l-1 2"/></svg>Rain</span>'
+          + '<span class="zt-chip on"><svg viewBox="0 0 24 24"><path d="M3 9c3 0 3 2.5 6 2.5S12 9 15 9s3 2.5 6 2.5M3 15c3 0 3 2.5 6 2.5S12 15 15 15s3 2.5 6 2.5"/></svg>Waves</span>'
+          + '<span class="zt-chip"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .2 1.4 1 2 2 2-.6-3 .2-5.6 1-8z"/></svg>Fire</span>'
+          + '</div>' },
+      { icon: svg('<path d="M5 5v14M12 5v14M19 5v14"/><circle cx="5" cy="14" r="2" fill="currentColor"/><circle cx="12" cy="8.5" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/>'),
+        title: 'Blend them',
+        text: 'In the mixer, tap a sound to add it or switch it off, and drag its slider to set how loud it is. The title changes to Custom mix while you work.',
+        extra: '<div class="zt-demo zt-sliders" aria-hidden="true">'
+          + '<div class="zt-slider"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 18 9.5a3 3 0 0 1-.5 5.9z"/><path d="M8.5 18.5l-1 2M12.5 18.5l-1 2M16.5 18.5l-1 2"/></svg><span class="zt-track"><i style="width:72%"></i></span></div>'
+          + '<div class="zt-slider"><svg viewBox="0 0 24 24"><path d="M3 9c3 0 3 2.5 6 2.5S12 9 15 9s3 2.5 6 2.5M3 15c3 0 3 2.5 6 2.5S12 15 15 15s3 2.5 6 2.5"/></svg><span class="zt-track"><i style="width:38%"></i></span></div>'
+          + '</div>' },
+      { icon: svg('<path d="M6 3.5h9.5L19 7v13a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M9 3.5v5h6v-5M9 20.5v-6h6v6"/>'),
+        title: 'Save it as a mix',
+        text: 'Under Zen Mixes on the Zen screen, tap Save mix, give it a name and tap Save. It shows up under My mixes on this page. Press and hold it any time to rename it or change its artwork.',
+        extra: '<div class="zt-demo zt-save" aria-hidden="true">'
+          + '<span class="zt-new"><span class="zt-new-art"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><b>Save mix</b></span>'
+          + '<svg class="zt-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+          + '<span class="zt-new"><span class="zt-new-art zt-mine"></span><b>My Mix 1</b></span>'
+          + '</div>' }
+    ];
+    var cur = STEPS;
     var at = 0, openNow = false;
     function tourDone(){ try{ return localStorage.getItem(TOUR_DONE_KEY) === '1'; }catch(e){ return false; } }
     function shown(el){
@@ -61109,7 +61171,7 @@
     }
     function place(){
       if(!openNow) return;
-      var st = STEPS[at];
+      var st = cur[at];
       var r = st.target ? shown(st.target()) : null;
       // A ring over most of the screen hides nothing and frames nothing.
       if(r && r.height > window.innerHeight * 0.55) r = null;
@@ -61164,23 +61226,24 @@
       return box;
     }
     function render(){
-      var st = STEPS[at];
-      count.textContent = (at + 1) + ' of ' + STEPS.length;
+      var st = cur[at], main = cur === STEPS;
+      count.textContent = (at + 1) + ' of ' + cur.length;
       icon.innerHTML = st.icon;
       title.textContent = st.title;
       msg.textContent = st.text;
       extra.innerHTML = '';
       if(st.choice) extra.appendChild(buildChoice());
+      if(st.extra) extra.innerHTML = st.extra;
       dots.innerHTML = '';
-      STEPS.forEach(function(x, i){
+      cur.forEach(function(x, i){
         var d = document.createElement('span');
         d.className = 'tour-dot' + (i === at ? ' on' : '');
         dots.appendChild(d);
       });
       back.disabled = at === 0;
-      next.textContent = at === STEPS.length - 1 ? 'Done' : (at === 0 ? 'Start' : 'Next');
+      next.textContent = at === cur.length - 1 ? 'Done' : (at === 0 && main ? 'Start' : 'Next');
       // Done on the last card is the dismissal, so the link would only repeat it.
-      never.hidden = at === STEPS.length - 1;
+      never.hidden = !main || at === cur.length - 1;
       body.style.animation = 'none';
       void body.offsetWidth;
       body.style.animation = '';
@@ -61289,21 +61352,22 @@
         if(live()) playNarration('tour-welcome.wav', my, false);
       });
     }
-    function openTour(from){
+    function openTour(from, steps){
+      cur = steps || STEPS;
       at = typeof from === 'number' ? from : 0;
       openNow = true;
       ov.classList.add('open');
       render();
-      if(at === 0) startNarration();
+      if(at === 0 && cur === STEPS) startNarration();
     }
     function closeTour(dismiss){
-      if(dismiss){ try{ localStorage.setItem(TOUR_DONE_KEY, '1'); }catch(e){} }
+      if(dismiss && cur === STEPS){ try{ localStorage.setItem(TOUR_DONE_KEY, '1'); }catch(e){} }
       stopNarration();
       openNow = false;
       ov.classList.remove('open', 'spotlit');
     }
     next.addEventListener('click', function(){
-      if(at >= STEPS.length - 1){ closeTour(true); return; }
+      if(at >= cur.length - 1){ closeTour(true); return; }
       at++; render();
     });
     back.addEventListener('click', function(){ if(at > 0){ at--; render(); } });
@@ -61324,7 +61388,8 @@
       arSel.value = libArtistRadioOn() ? 'on' : 'off';
       arSel.addEventListener('change', function(){ setLibArtistRadio(arSel.value === 'on'); });
     }
-    window.__amplifyTour = { open: openTour, close: closeTour, step: function(){ return at; }, steps: STEPS.length };
+    window.__amplifyTour = { open: openTour, close: closeTour, step: function(){ return at; }, steps: STEPS.length,
+      zen: function(){ openTour(0, ZEN_STEPS); }, zenSteps: ZEN_STEPS.length };
     // At launch, once the page has settled and nothing else (a message, a dialog, the phone
     // turned sideways) is in front. Headless test browsers skip it unless asked for, so the
     // older tests' pages stay clear.
