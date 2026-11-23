@@ -38,8 +38,17 @@ ALPHA = [
     ['s7', 'Alphabet Songs for Kids', 'Alpha', '2015', 30000, 10, ['opensource_audio']],                              # not theirs (one word creator... title not theirs)
     ['s8', 'Alpha Radio Interview', '', '2021', 20000, 9, ['opensource_audio']],                                       # interview: out
     ['s9', 'Alpha Live at Wembley 1999', '', '1999', 10000, 14, ['etree']],
+    ['s10', 'Alpha - Future Nostalgia [Multitracks]', 'Alpha', '1989', 5000, 36, ['opensource_audio']],           # build 746: cover looked up (Deezer)
+    ['s11', 'Alpha - Home Movies', 'Alpha', '2001', 4000, 10, ['opensource_audio']],                              # has its own uploaded cover
+    ['s12', 'Alpha - Obscure Demos Vault', 'Alpha', '2003', 3000, 9, ['opensource_audio']],                       # nothing found anywhere: placeholder
 ]
-asked = {'search': [], 'meta': []}
+asked = {'search': [], 'meta': [], 'wave': 0, 'deezer': [], 'upload': 0}
+import struct, zlib
+def png(rgb, w=64, h=64):
+    raw = b''.join(b'\x00' + bytes(rgb) * w for _ in range(h))
+    def ch(t, d): c = struct.pack('>I', len(d)) + t + d; return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+RED, BLUE = png((200, 40, 40)), png((40, 80, 220))
 def docs(rows):
     return {'response': {'numFound': len(rows), 'docs': [{'identifier': i, 'title': t, 'creator': c, 'year': y, 'downloads': d, 'mediatype': 'audio', 'collection': col} for i, t, c, y, d, n, col in rows]}}
 async def route2(r):
@@ -52,8 +61,21 @@ async def route2(r):
     if u.netloc == 'archive.org' and u.path.startswith('/metadata/'):
         i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
         n = {x[0]: x[5] for x in ALPHA}.get(i, 0)
-        return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(mp3s(n)))
+        m = mp3s(n)
+        if i == 's11': m['files'].append({'name': 'Home Movies Cover.jpg', 'format': 'JPEG', 'size': '90000', 'source': 'original'})
+        return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(m))
+    if u.netloc == 'archive.org' and u.path.startswith('/download/s11/Home'):
+        asked['upload'] += 1
+        return await r.fulfill(status=200, content_type='image/png', headers=hdr, body=BLUE)
+    if u.netloc == 'api.deezer.com':
+        asked['deezer'].append(url)
+        q = parse_qs(u.query).get('q', [''])[0]
+        data = [{'title': 'Future Nostalgia', 'artist': {'name': 'Alpha'}, 'cover_xl': 'https://cdn.deezer.test/fn.png'}] if 'Future Nostalgia' in q else []
+        return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps({'data': data}))
+    if u.netloc == 'cdn.deezer.test':
+        return await r.fulfill(status=200, content_type='image/png', headers=hdr, body=RED)
     if u.netloc == 'archive.org' and u.path.startswith('/services/img/'):
+        asked['wave'] += 1
         return await r.fulfill(status=200, content_type='image/jpeg', body=THUMB_BYTES)
     return await route(r)
 
@@ -72,6 +94,10 @@ async def run(b, theme, w=327, h=675, tag=''):
     T = f'[{theme}{tag}]'
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=3.3, is_mobile=(w < 900), has_touch=(w < 900), color_scheme=theme)
     await ctx.add_init_script(MOCK); await ctx.add_init_script(AUTO_NOTICE)
+    await ctx.add_init_script("""(function(){ var C = window.Capacitor, orig = C.Plugins.AmplifyPlayer;
+      C.Plugins.AmplifyPlayer = new Proxy(orig, { get: function(t, k){ if(k === 'fetchText') return function(o){
+        if(/^https:\\/\\/(api\\.deezer\\.com)/.test(o.url)) return fetch(o.url).then(function(r){ return r.text(); }).then(function(x){ return { text: x, url: o.url }; });
+        return orig.fetchText(o); }; return orig[k]; } }); })();""")
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.route('**/*', route2)
     await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
@@ -87,11 +113,21 @@ async def run(b, theme, w=327, h=675, tag=''):
     r = await pg.evaluate(ROW)
     print(r['kids'])
     check(r['label'] == 'Now Streaming', f'{T} heading "Now Streaming" {r["label"]}')
-    check(r['ids'] == ['s1', 's5', 's9'], f'{T} album-like items only: single, cover, audiobook, interview, not-theirs out; FLAC/MP3 duplicates once {r["ids"]}')
+    check(r['ids'] == ['s1', 's5', 's9', 's10', 's11', 's12'], f'{T} album-like items only: single, cover, audiobook, interview, not-theirs out; FLAC/MP3 duplicates once {r["ids"]}')
     check(r['names'][0] == 'Live from the Royal Albert Hall (2024)', f'{T} title tidied (artist and FLAC dropped) {r["names"]}')
     check(r['subs'][0] == '20 songs · 2024', f'{T} songs and year {r["subs"]}')
     check(r['after'] and r['before'], f'{T} below Albums, directly above Genres {r["after"]} {r["before"]}')
-    await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(700)
+    await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(800)
+    for x in (0, 400, 900, 1500):
+        await pg.evaluate(f"document.querySelector('.artist-streaming-row').scrollLeft = {x}"); await pg.wait_for_timeout(700)
+    await pg.evaluate("document.querySelector('.artist-streaming-row').scrollLeft = 0"); await pg.wait_for_timeout(500)
+    imgs = await pg.evaluate("""(()=>{ var o = {}; document.querySelectorAll('.artist-streaming-row .tile').forEach(function(t){ var i = t.querySelector('img'); o[t.dataset.iaid] = i ? i.getAttribute('src') : null; }); return o; })()""")
+    print(imgs)
+    await pg.wait_for_timeout(1500)
+    check(asked['wave'] == 0, f'{T} archive.org waveform picture never requested {asked["wave"]}')
+    check(imgs.get('s10') == 'https://cdn.deezer.test/fn.png', f'{T} multitracks album gets the looked-up release cover {imgs.get("s10")}')
+    check((imgs.get('s11') or '').startswith('https://archive.org/download/s11/Home'), f'{T} item with its own cover uses it {imgs.get("s11")}')
+    check(imgs.get('s12') is None and imgs.get('s1') is None and imgs.get('s9') is None, f'{T} live/unknown albums show the placeholder, no picture {imgs}')
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-row.png')
     await pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); await pg.wait_for_timeout(500)
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-bottom.png')
@@ -103,7 +139,7 @@ async def run(b, theme, w=327, h=675, tag=''):
     check(rb['label'] is None, f'{T} Bravo: nothing found, no heading')
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(800)
     r2 = await pg.evaluate(ROW)
-    check(r2['ids'] == ['s1', 's5', 's9'] and r2['before'], f'{T} Alpha again shown at once from the cache, still above Genres')
+    check(r2['ids'] == ['s1', 's5', 's9', 's10', 's11', 's12'] and r2['before'], f'{T} Alpha again shown at once from the cache, still above Genres')
     check(await pg.evaluate("window.__amplifyIsCache('amplifyFallback:amplifyArtistStreaming')"), f'{T} a cache, so backups skip it')
 
     # tap opens an album page with every song listed
@@ -152,7 +188,7 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.evaluate("(()=>{ var s = document.getElementById('archiveSourceSelect'); s.value = 'off'; s.dispatchEvent(new Event('change')); })()"); await pg.wait_for_timeout(400)
     check((await pg.evaluate(ROW))['label'] is None, f'{T} archive.org off: row goes')
     await pg.evaluate("(()=>{ var s = document.getElementById('archiveSourceSelect'); s.value = 'on'; s.dispatchEvent(new Event('change')); })()"); await pg.wait_for_timeout(800)
-    check((await pg.evaluate(ROW))['ids'] == ['s1', 's5', 's9'], f'{T} on again: back')
+    check((await pg.evaluate(ROW))['ids'] == ['s1', 's5', 's9', 's10', 's11', 's12'], f'{T} on again: back')
     check(not errs, f'{T} no page errors {errs}')
     await ctx.close()
 

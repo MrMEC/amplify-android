@@ -47968,7 +47968,7 @@
   // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var NS_KEY = 'amplifyArtistStreaming';
   var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 2;   // build 745: wider search
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 3;   // build 745: wider search
   var nsStore = null, nsPending = {};
   var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
   var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
@@ -48018,6 +48018,103 @@
     raw.forEach(function(x){ if(x && x.identifier) byId[String(x.identifier)] = Array.isArray(x.collection) ? x.collection : (x.collection ? [x.collection] : []); });
     return archiveDocs(d).filter(function(x){ return !x.video; }).map(function(x){ x.collections = (byId[x.id] || []).map(String); return x; });
   }
+  // Build 746 (Mark: no archive.org waveform covers): the item's own uploaded picture, if it has one
+  // (a real JPEG/PNG, not the thumbnail archive.org draws from the audio); '' when it doesn't.
+  function nsUploadedCover(meta, id){
+    var imgs = ((meta && meta.files) || []).filter(function(f){
+      if(!f || !f.name || f.private || f.source === 'metadata' && !/cover|front|folder|artwork/i.test(f.name)) return false;
+      if(!/\.(jpe?g|png)$/i.test(f.name) || /thumb|_itemimage|__ia_thumb|waveform|spectrogram/i.test(f.name)) return false;
+      if(/item (tile|image)|thumbnail/i.test(f.format || '')) return false;
+      var sz = Number(f.size) || 0;
+      return sz >= 15000 && sz < 6e6;
+    });
+    imgs.sort(function(a, b){
+      function rank(f){ return /cover|front|folder|artwork|album/i.test(f.name) ? 0 : 1; }
+      return rank(a) - rank(b) || (Number(b.size) || 0) - (Number(a.size) || 0);
+    });
+    if(!imgs.length) return '';
+    return 'https://archive.org/download/' + encodeURIComponent(id) + '/' + String(imgs[0].name).split('/').map(encodeURIComponent).join('/');
+  }
+  // A real release's cover from the app's cover sources (Deezer, then iTunes, then MusicBrainz + the Cover Art
+  // Archive), asked once and kept. Live shows, sessions and "multitrack" uploads are matched on the studio
+  // title they come from; a live/concert/bootleg title is never matched (it would get the studio cover).
+  var NS_ART_KEY = 'amplifyStreamArt', NS_ART_HIT_MS = 30 * 864e5, NS_ART_MISS_MS = 3 * 864e5, NS_ART_MAX = 500;
+  var nsArtStore = null, nsArtPending = {};
+  function nsArtMap(){ if(!nsArtStore) nsArtStore = lsGet(NS_ART_KEY) || {}; return nsArtStore; }
+  function nsArtSave(){
+    var m = nsArtMap(), keys = Object.keys(m);
+    if(keys.length > NS_ART_MAX){
+      keys.sort(function(a, b){ return (m[a].ts || 0) - (m[b].ts || 0); });
+      keys.slice(0, keys.length - NS_ART_MAX).forEach(function(k){ delete m[k]; });
+    }
+    lsPut(NS_ART_KEY, m);
+  }
+  var NS_LIVEISH_RE = /\b(live|concert|bootleg|session|sessions|demo|demos|rehearsals?|unplugged|tour|sbd|aud|soundboard|radio|broadcast|interview)\b/i;
+  function nsLookupTitle(title, artistName){
+    var t = nsTitle(title, artistName)
+      .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
+      .replace(/\b(multitracks?|stems?|multi-?track|remaster(?:ed)?|deluxe|edition|expanded|bonus)\b/ig, ' ')
+      .replace(/\b(19|20)\d\d\b/g, ' ');
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function nsTitleOk(want, got){
+    var w = normTitle(want), g = normTitle(plainTitle(got).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' '));
+    if(w.length < 3 || g.length < 3) return false;
+    if(w === g) return true;
+    var a = w.length < g.length ? w : g, b = w.length < g.length ? g : w;
+    return b.indexOf(a) === 0 && a.length / b.length >= 0.6;
+  }
+  function nsArtistOk(want, got){
+    var w = aaNorm(mainArtistOf(want)).replace(/^the /, ''), g = aaNorm(got || '').replace(/^the /, '');
+    return !!w && !!g && (w === g || g.indexOf(w) === 0 || w.indexOf(g) === 0);
+  }
+  function nsFindAlbumArt(artist, title){
+    var a = mainArtistOf(artist).replace(/["\\]/g, ' ').trim(), t = title.replace(/["\\]/g, ' ').trim();
+    if(!a || !t) return Promise.resolve('');
+    function deezer(){
+      var url = 'https://api.deezer.com/search/album?limit=15&q=' + encodeURIComponent(a + ' ' + t);
+      return deezerAsk(url).then(function(d){
+        var best = ((d && d.data) || []).filter(function(r){ return nsArtistOk(a, r.artist && r.artist.name) && nsTitleOk(t, r.title); })[0];
+        return best ? (best.cover_xl || best.cover_big || best.cover_medium || '') : '';
+      });
+    }
+    function itunes(){
+      var url = ITUNES_BASE + '/search?media=music&entity=album&limit=10&country=US&term=' + encodeURIComponent(a + ' ' + t);
+      return itunesPace(function(){ return itunesJsonpNow(url, 12000); }).then(function(d){
+        var best = ((d && d.results) || []).filter(function(r){ return nsArtistOk(a, r.artistName) && nsTitleOk(t, r.collectionName); })[0];
+        return best && best.artworkUrl100 ? best.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1000x1000bb.') : '';
+      });
+    }
+    function mb(){
+      var q = 'releasegroup:' + luceneQuote(t) + ' AND artist:' + luceneQuote(a);
+      return mbGet('release-group/?limit=8&query=' + encodeURIComponent(q)).then(function(d){
+        var gs = ((d && d['release-groups']) || []).filter(function(g){ return (g.score || 0) >= 85 && nsTitleOk(t, g.title) && nsArtistOk(a, creditName(g)); });
+        gs.sort(function(x, y){ return (x['primary-type'] === 'Album' ? 0 : 1) - (y['primary-type'] === 'Album' ? 0 : 1); });
+        if(!gs.length) return '';
+        var base = CAA_BASE + 'release-group/' + gs[0].id;
+        return fetchWithTimeout(base, {}, 10000).then(function(res){ return res && res.ok ? base + '/front-500' : ''; }, function(){ return ''; });
+      });
+    }
+    function step(fn){ return function(prev){ return prev ? prev : fn()['catch'](function(){ return ''; }); }; }
+    return Promise.resolve('').then(step(deezer)).then(step(itunes)).then(step(mb));
+  }
+  // The cover for a Now Streaming album: its own upload, else a looked-up release cover, else '' (the app's placeholder).
+  function nsCoverFor(it, artistName){
+    if(it.cover) return Promise.resolve(it.cover);
+    var rawTitle = String(it.title || '');
+    if(NS_LIVEISH_RE.test(rawTitle)) return Promise.resolve('');
+    var m = nsArtMap(), rec = m[it.id];
+    if(rec && Date.now() - (rec.ts || 0) < (rec.u ? NS_ART_HIT_MS : NS_ART_MISS_MS)) return Promise.resolve(rec.u || '');
+    if(nsArtPending[it.id]) return nsArtPending[it.id];
+    var lt = nsLookupTitle(rawTitle, artistName);
+    var p = (lt ? nsFindAlbumArt(artistName || it.creator || '', lt) : Promise.resolve('')).then(function(u){
+      nsArtMap()[it.id] = { u: u || '', ts: Date.now() }; nsArtSave();
+      return u || '';
+    });
+    nsArtPending[it.id] = p;
+    p.then(function(){ delete nsArtPending[it.id]; }, function(){ delete nsArtPending[it.id]; });
+    return p;
+  }
   // The songs of each candidate, six items at a time; an item that can't be checked is left out (asked again next time).
   function nsCountSongs(docs){
     var i = 0, out = [];
@@ -48026,7 +48123,7 @@
       var it = docs[i++];
       return extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
         var list = meta && meta.files ? archivePlayables(meta, it) : [];
-        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; out.push(it); }
+        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; it.cover = nsUploadedCover(meta, it.id); out.push(it); }
       }, function(){}).then(worker);
     }
     var ws = [];
@@ -48057,7 +48154,7 @@
           if(at != null){ if(x.n > items[at].n) items[at] = x; return; }   // one per album: the one with more songs
           seen[dk] = items.length; items.push(x);
         });
-        items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n }; });
+        items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
         var r = { ts: Date.now(), fv: NS_FV, items: items };
         nsMap()[k] = r; nsSave();
         return r;
@@ -48077,11 +48174,17 @@
       sub: plural(it.n, 'song', 'songs') + (it.year ? ' \u00b7 ' + it.year : ''),
       renderArt: function(art){
         applyPlaceholderArt(art, 'stream:' + it.id);
-        var img = document.createElement('img');
-        img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
-        img.src = archiveArtUrl(it.id);
-        img.onerror = function(){ img.remove(); };
-        art.appendChild(img);
+        // Never archive.org's drawn waveform: the item's own cover, else a release cover found online.
+        function show(u){
+          if(!u) return;
+          var img = document.createElement('img');
+          img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+          img.onerror = function(){ img.remove(); };
+          img.src = u;
+          art.appendChild(img);
+        }
+        if(it.cover) show(it.cover);
+        else nsCoverFor(it, artistName).then(show);
       },
       onClick: function(){ openStreamAlbumPage(it, activeArtistKey, artistName); }
     });
@@ -49168,8 +49271,15 @@
     if(!al){
       al = streamAlbums[key] = { key: key, stream: true, album: nsTitle(it.title, artistName), artist: artistName || it.creator || '', year: it.year || '',
         various: false, tracks: [], loading: true, item: it,
-        artFrom: { type: 'podcast', guid: 'ia:' + it.id + '/cover', name: it.title, favicon: archiveArtUrl(it.id) } };
+        artFrom: { type: 'podcast', guid: 'ia:' + it.id + '/cover', name: it.title, favicon: it.cover || '' } };
     }
+    function setCover(u){
+      if(!u) return;
+      al.artFrom.favicon = u; it.cover = it.cover || u;
+      al.tracks.forEach(function(t){ t.favicon = u; });
+      if(activeAlbumKey === key && !al.loading) renderAlbumPage(key);
+    }
+    nsCoverFor(it, artistName).then(setCover);
     slideOverTo(function(){ openAlbumPageNow(key, artistKey); });
     if(!al.loading) return;
     extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
@@ -49181,6 +49291,8 @@
         leaveMissingPage(function(){ return activeAlbumKey === key; });
         return;
       }
+      var have = al.artFrom.favicon || '';
+      list.forEach(function(t){ t.favicon = have; });
       al.tracks = list; al.loading = false;
       if(activeAlbumKey === key) renderAlbumPage(key);
     })['catch'](function(){
@@ -55010,7 +55122,7 @@
       out.push({ url: 'https://archive.org/download/' + encodeURIComponent(item.id) + '/' + String(im.name).split('/').map(encodeURIComponent).join('/'),
         name: 'cover' + (ext(im.name) === '.png' ? '.png' : '.jpg'), size: Number(im.size) || 0 });
     } else {
-      out.push({ url: archiveArtUrl(item.id), name: 'cover.jpg', size: 0 });
+      out.push({ url: item.cover || archiveArtUrl(item.id), name: 'cover.jpg', size: 0 });
     }
     return { kind: 'music', title: title, path: ['Archive.org', creator && creator.toLowerCase() !== title.toLowerCase() ? creator + ' - ' + title : title], files: out };
   }

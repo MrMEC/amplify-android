@@ -39,6 +39,7 @@ ALPHA = [
     ['a7', 'Alpha - Locked Video', '', '2003', 9000],                              # archive.org keeps its files private: out
     ['a8', 'Karaoke: Alpha - Song Three', '', '2009', 8000],                       # karaoke: out
 ]
+GOLD = ['a9', 'Alpha - Gold (Official Music Video)', 'Alpha', '2017', 100]   # found only by a creator search
 BRAVO = [['b1', 'Bravo - Hello', 'Bravo', '2010', 500]]
 DELTA = [['d1', 'Delta Airlines safety video', 'Delta', '2012', 700], ['d2', 'Delta - Live Wire', '', '2013', 600]]
 asked = {'search': [], 'meta': []}
@@ -50,6 +51,10 @@ async def route2(r):
     if u.netloc == 'archive.org' and u.path == '/advancedsearch.php':
         q = parse_qs(u.query)['q'][0]; asked['search'].append(q)
         rows = ALPHA if 'Alpha' in q else BRAVO if 'Bravo' in q else DELTA if 'Delta' in q else []
+        # Build 745: like Prince -- a title search is buried under unrelated "Alpha ..." uploads; the artist's own
+        # video turns up only when asked for by creator.
+        if q.startswith('creator:') and 'Alpha' in q: rows = rows + [GOLD]
+        elif 'Alpha' in q: rows = [r for r in rows]
         return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(docs(rows)))
     if u.netloc == 'archive.org' and u.path.startswith('/metadata/'):
         i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
@@ -95,9 +100,9 @@ async def run(b, theme, w=390, h=844, tag=''):
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
     r = await pg.evaluate(ROW2)
     check(r['label'] == 'On Archive.org', f'{T} heading "On Archive.org" {r["label"]}')
-    check(r['ids'] == ['a1', 'a2', 'a6'], f'{T} their own, playable items, most downloaded first (cover, other act, one-word creator alone, karaoke and the locked one out) {r["ids"]}')
+    check(r['ids'] == ['a1', 'a2', 'a6', 'a9'], f'{T} their own, playable items, most downloaded first (cover, other act, one-word creator alone, karaoke and the locked one out) {r["ids"]}')
     check(r['titles'][0] == 'Song One' and r['titles'][1].startswith('Alpha Live'), f'{T} titles tidied like the YouTube row {r["titles"]}')
-    check(r['subs'] == ['Video · 2008', 'Live · 1999', 'Video · 1995'], f'{T} each says Live or Video and the year {r["subs"]}')
+    check(r['subs'] == ['Video · 2008', 'Live · 1999', 'Video · 1995', 'Video · 2017'], f'{T} each says Live or Video and the year {r["subs"]}')
     check(r['img'] == 'https://archive.org/services/img/a1', f'{T} thumbnail is archive.org’s own {r["img"]}')
     check(r['labelIdx'] == 0 and r['rowIdx'] == 1 and (r['albumsIdx'] == -1 or r['albumsIdx'] > 1), f'{T} at the top (no YouTube row), above Albums {r["labelIdx"]} {r["rowIdx"]} {r["albumsIdx"]}')
     check(r['labelPad'] == '22px', f'{T} room under the bio like the YouTube row {r["labelPad"]}')
@@ -130,7 +135,7 @@ async def run(b, theme, w=390, h=844, tag=''):
     check(rb['ids'] == ['b1'], f'{T} Bravo has its own {rb["ids"]}')
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(1200)
     r2 = await pg.evaluate(ROW2)
-    check(r2['ids'] == ['a1', 'a2', 'a6'] and len(asked['search']) == n1 + 1, f'{T} Alpha again: shown at once, archive.org not asked again (searches {len(asked["search"]) - n1} since)')
+    check(r2['ids'] == ['a1', 'a2', 'a6', 'a9'] and not [q for q in asked['search'][n1:] if 'Alpha' in q], f'{T} Alpha again: shown at once, archive.org not asked again for Alpha')
     kept = await pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('amplifyFallback:amplifyArtistArchive') || '{}')).length")
     check(kept >= 2, f'{T} answers kept ({kept})')
     check(await pg.evaluate("window.__amplifyIsCache('amplifyFallback:amplifyArtistArchive')"), f'{T} a cache entry, so backups skip it')
@@ -161,7 +166,7 @@ async def run(b, theme, w=390, h=844, tag=''):
     ro2 = await pg.evaluate(ROW2)
     check(ro2['label'] is None and len(asked['search']) == n_s, f'{T} and stays off on other artists\' pages, archive.org not asked ({len(asked["search"]) - n_s} searches)')
     await pg.evaluate("(()=>{ var s = document.getElementById('archiveSourceSelect'); s.value = 'on'; s.dispatchEvent(new Event('change')); })()"); await pg.wait_for_timeout(800)
-    check((await pg.evaluate(ROW2))['ids'] == ['a1', 'a2', 'a6'], f'{T} turned on again: the row is back')
+    check((await pg.evaluate(ROW2))['ids'] == ['a1', 'a2', 'a6', 'a9'], f'{T} turned on again: the row is back')
     check(not errs, f'{T} no page errors {errs}')
     await ctx.close()
 
