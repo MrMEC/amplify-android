@@ -27086,7 +27086,7 @@
     try{
       if(typeof activeArtistKey !== 'undefined' && activeArtistKey && !activeAlbumKey){
         var ae = findArtistEntry(activeArtistKey);
-        if(ae){ syncArtistVideos(ae); syncArtistArchive(ae); }
+        if(ae){ syncArtistVideos(ae); syncArtistArchive(ae); syncArtistStreaming(ae); }
       }
     }catch(e){}
     try{
@@ -47372,6 +47372,8 @@
     syncArtistVideos(entry);
     // Build 389: and what archive.org has of theirs, under it.
     syncArtistArchive(entry);
+    // Build 741: and its whole albums and concerts on archive.org, between Albums and Genres.
+    syncArtistStreaming(entry);
     // Build 502: their genres close the page, under the albums.
     renderArtistGenres(entry);
     ensureArtistGenres(entry).then(function(changed){ if(changed && activeArtistKey === entry.key) renderArtistGenres(entry); });
@@ -47917,6 +47919,163 @@
       var ids = r && r.items ? r.items.map(function(x){ return x.id; }).join() : '';
       if(ids === shown) return;                         // nothing new
       paintArtistArchive(entry, r);
+    });
+  }
+
+  // ---------- Build 741 (Mark): "Now Streaming" on an artist's page ----------
+  // Archive.org holds whole albums and concerts (e.g. "Dua Lipa Live from the Royal Albert Hall (2024)
+  // FLAC", 20 songs). Between Albums and Genres, "Now Streaming" is a sideways row of covers of those:
+  // audio items that are the artist's own (same naming rules as On Archive.org, plus a title that
+  // starts with a multi-word artist name), that hold four songs or more (a single, a voice clip
+  // or a lone waveform is not an album), not a cover/karaoke/lyric upload, not an audiobook or
+  // podcast collection, and one per album (the FLAC and the MP3 upload of one release count once).
+  // Tapping one plays the whole thing as a queue and opens Now Playing, as in Search. One search per
+  // artist (100 results), the items' file lists looked at six at a time, remembered a week (two
+  // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
+  var NS_KEY = 'amplifyArtistStreaming';
+  var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 1;
+  var nsStore = null, nsPending = {};
+  var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
+  var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
+  function nsMap(){ if(!nsStore) nsStore = lsGet(NS_KEY) || {}; return nsStore; }
+  function nsSave(){
+    var m = nsMap(), keys = Object.keys(m);
+    if(keys.length > NS_MAX_ARTISTS){
+      keys.sort(function(a, b){ return (m[a].ts || 0) - (m[b].ts || 0); });
+      keys.slice(0, keys.length - NS_MAX_ARTISTS).forEach(function(k){ delete m[k]; });
+    }
+    lsPut(NS_KEY, m);
+  }
+  function nsFresh(rec){ return !!rec && rec.fv === NS_FV && Date.now() - (rec.ts || 0) < (rec.items && rec.items.length ? NS_TTL_MS : NS_MISS_TTL_MS); }
+  function nsMatches(name, doc){
+    var title = String(doc.title || '');
+    if(NS_BAD_RE.test(title) || AA_BAD_RE.test(title)) return false;
+    if((doc.collections || []).some(function(c){ return NS_BAD_COLL_RE.test(c); })) return false;
+    if(aaMatches(name, doc)) return true;
+    var na = aaNorm(name), bare = na.replace(/^the /, ''), t = aaNorm(title);
+    // "Dua Lipa Future Nostalgia": the artist's name first. Only for two words or more; "Prince of Persia" is not Prince.
+    return bare.indexOf(' ') >= 0 && (t.indexOf(na + ' ') === 0 || t.indexOf(bare + ' ') === 0);
+  }
+  // "Dua Lipa Live from the Royal Albert Hall (2024) FLAC" -> "Live from the Royal Albert Hall (2024)"
+  function nsTitle(title, artistName){
+    var t = ytDisplayTitle(title, artistName);
+    var a = sanitizeArtistName(artistName || '');
+    if(a && t === title){
+      t = t.replace(new RegExp('^' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])\\s*', 'i'), '').trim() || t;
+    }
+    var FMT = '(?:flac|mp3|ogg|m4a|wav|aac|alac|lossless|(?:16|24)\\s*-?\\s*bit|\\d{2,3}\\s*k(?:bps)?|v0|cbr|vbr)';
+    t = t.replace(new RegExp('\\s*[\\(\\[]\\s*' + FMT + '(?:[\\s,/+&-]+' + FMT + ')*\\s*[\\)\\]]', 'ig'), '')
+      .replace(new RegExp('(?:\\s+|[-\u2013\u2014,]\\s*)' + FMT + '(?:[\\s,/+&-]+' + FMT + ')*\\s*$', 'i'), '').trim();
+    return t || title;
+  }
+  function nsKey(title, artistName){
+    var k = aaNorm(nsTitle(title, artistName)).replace(/\b(19|20)\d\d\b/g, '').replace(/\b(the|deluxe|edition|remastered|official)\b/g, '').replace(/[^a-z0-9]+/g, '');
+    return k || aaNorm(title);
+  }
+  function nsQueryUrl(q){
+    return 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(q)
+      + '&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=downloads&fl%5B%5D=collection'
+      + '&sort%5B%5D=' + encodeURIComponent('downloads desc') + '&rows=100&page=1&output=json';
+  }
+  function nsDocs(d){
+    var raw = (d && d.response && d.response.docs) || [];
+    var byId = {};
+    raw.forEach(function(x){ if(x && x.identifier) byId[String(x.identifier)] = Array.isArray(x.collection) ? x.collection : (x.collection ? [x.collection] : []); });
+    return archiveDocs(d).filter(function(x){ return !x.video; }).map(function(x){ x.collections = (byId[x.id] || []).map(String); return x; });
+  }
+  // The songs of each candidate, six items at a time; an item that can't be checked is left out (asked again next time).
+  function nsCountSongs(docs){
+    var i = 0, out = [];
+    function worker(){
+      if(i >= docs.length) return Promise.resolve();
+      var it = docs[i++];
+      return extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
+        var list = meta && meta.files ? archivePlayables(meta, it) : [];
+        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; out.push(it); }
+      }, function(){}).then(worker);
+    }
+    var ws = [];
+    for(var w = 0; w < 6; w++) ws.push(worker());
+    return Promise.all(ws).then(function(){ return out; });
+  }
+  function loadArtistStreaming(entry){
+    var k = entry.key, rec = nsMap()[k];
+    if(nsFresh(rec)) return Promise.resolve(rec);
+    if(nsPending[k]) return nsPending[k];
+    var name = sanitizeArtistName(entry.name).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
+    var q = '(creator:"' + name + '" OR title:"' + name + '") AND mediatype:(audio OR etree)';
+    var p = extJson(nsQueryUrl(q), { 'Accept': 'application/json' }).then(function(d){
+      var docs = nsDocs(d).filter(function(x){ return nsMatches(name, x); }).slice(0, 30);
+      return nsCountSongs(docs).then(function(found){
+        var order = {}; docs.forEach(function(x, i){ order[x.id] = i; });
+        found.sort(function(a, b){ return order[a.id] - order[b.id]; });   // most downloaded first
+        var seen = {}, items = [];
+        found.forEach(function(x){
+          var dk = nsKey(x.title, name), at = seen[dk];
+          if(at != null){ if(x.n > items[at].n) items[at] = x; return; }   // one per album: the one with more songs
+          seen[dk] = items.length; items.push(x);
+        });
+        items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n }; });
+        var r = { ts: Date.now(), fv: NS_FV, items: items };
+        nsMap()[k] = r; nsSave();
+        return r;
+      });
+    })['catch'](function(){ return rec || null; });   // couldn't reach archive.org: keep what we had
+    nsPending[k] = p;
+    p.then(function(){ delete nsPending[k]; }, function(){ delete nsPending[k]; });
+    return p;
+  }
+  function clearArtistStreaming(){
+    stationsGrid.querySelectorAll('.artist-streaming-label, .artist-streaming-row').forEach(function(el){ el.remove(); });
+  }
+  function buildStreamingTile(it, artistName){
+    var tile = buildEntityTile({
+      key: 'stream:' + it.id, entity: 'album',
+      name: nsTitle(it.title, artistName),
+      sub: plural(it.n, 'song', 'songs') + (it.year ? ' \u00b7 ' + it.year : ''),
+      renderArt: function(art){
+        applyPlaceholderArt(art, 'stream:' + it.id);
+        var img = document.createElement('img');
+        img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+        img.src = archiveArtUrl(it.id);
+        img.onerror = function(){ img.remove(); };
+        art.appendChild(img);
+      },
+      onClick: function(){ playArchiveItem(it, tile, { noHistory: archiveSearchAll() }); }
+    });
+    tile.dataset.iaid = it.id;
+    tile.setAttribute('aria-label', 'Stream from archive.org: ' + it.title);
+    return tile;
+  }
+  function paintArtistStreaming(entry, rec){
+    clearArtistStreaming();
+    if(!rec || !rec.items || !rec.items.length) return;
+    var empty = stationsGrid.querySelector('.empty-state');
+    if(empty) empty.remove();
+    var label = appendGridSection('Now Streaming');
+    label.classList.add('artist-streaming-label');
+    var row = document.createElement('div');
+    row.className = 'cl-row artist-streaming-row';
+    rec.items.forEach(function(it){ row.appendChild(buildStreamingTile(it, entry.name)); });
+    stationsGrid.appendChild(row);
+    // Below Albums, above Genres (Genres and what follows it are put at the page's end).
+    var genres = stationsGrid.querySelector('.artist-genres-head');
+    if(genres){ stationsGrid.insertBefore(label, genres); stationsGrid.insertBefore(row, genres); }
+  }
+  function syncArtistStreaming(entry){
+    if(!entry || !sourceOn('archive')){ clearArtistStreaming(); return; }
+    var rec = nsMap()[entry.key];
+    var have = rec && rec.items && rec.items.length;
+    if(have) paintArtistStreaming(entry, rec);          // what's kept shows at once, even when stale
+    if(nsFresh(rec)) return;
+    var shown = have ? rec.items.map(function(x){ return x.id; }).join() : '';
+    loadArtistStreaming(entry).then(function(r){
+      if(activeArtistKey !== entry.key || activeAlbumKey || !sourceOn('archive')) return;
+      var ids = r && r.items ? r.items.map(function(x){ return x.id; }).join() : '';
+      if(ids === shown) return;                         // nothing new
+      paintArtistStreaming(entry, r);
     });
   }
 

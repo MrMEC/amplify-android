@@ -1,0 +1,135 @@
+"""Build 389 (Mark): an artist's page shows "On Archive.org", a sideways row of that artist's music
+videos and concert films from archive.org (most downloaded first), under the YouTube row. Only the
+artist's own items (a title that starts "Artist - ...", or an exact creator -- never a creator alone
+for a short one-word name); covers/karaoke/etc. and unplayable items are left out; the answer is
+kept (a cache) so the page doesn't ask again; off with archive.org in Sources. Tapping plays it.
+Run: python3 tests/test_artist_archive.py (screenshots in /tmp/claude-0/t/shots)"""
+import os, sys, json, asyncio
+from urllib.parse import urlparse, parse_qs
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+# The library, folder mock and server of the YouTube row's test (everything above its BIO).
+_src = open(os.path.join(HERE, 'test_artist_videos.py')).read().split('BIO = (')[0]
+_src = (_src.replace('PORT = 8802', 'PORT = 8804').replace("srv_artvid", "srv_artstream")
+        .replace('window.__v = {', 'window.__t = { ev: function(js){ return eval(js); } }; window.__v = {')
+        .replace("os.path.dirname(__file__)", "%r" % HERE))
+exec(_src)
+
+fails = []
+def check(cond, msg):
+    print(('PASS ' if cond else 'FAIL ') + msg)
+    if not cond: fails.append(msg)
+async def route(r):
+    u = urlparse(r.request.url); hdr = {'access-control-allow-origin': '*'}
+    if '127.0.0.1' in u.netloc: return await r.continue_()
+    if u.netloc == 'www.wikidata.org': return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps({'search': [], 'entities': {}}))
+    if u.netloc.endswith('wikipedia.org'): return await r.fulfill(status=404, body='', headers=hdr)
+    if u.netloc == 'i.ytimg.com': return await r.fulfill(status=200, content_type='image/jpeg', body=THUMB_BYTES)
+    return await r.abort()
+
+def mp3s(n): return {'files': [{'name': '__ia_thumb.jpg', 'format': 'Item Tile'}] + [{'name': f'{i:02d} Track {i}.mp3', 'format': 'VBR MP3', 'size': '9', 'track': str(i)} for i in range(1, n + 1)]}
+# [id, title, creator, year, downloads, tracks, collections]
+ALPHA = [
+    ['s1', 'Alpha Live from the Royal Albert Hall (2024) FLAC', 'Alpha', '2024', 90000, 20, ['opensource_audio']],
+    ['s2', 'Alpha - Live from the Royal Albert Hall (2024) [MP3 320k]', '', '2024', 80000, 12, ['opensource_audio']],   # same release: one tile
+    ['s3', 'Alpha Levitating', '', '2020', 70000, 1, ['opensource_audio']],                                           # a single: out
+    ['s4', 'Alpha New Rules (Cover By J. Fla)', 'jfla', '2018', 60000, 8, ['opensource_audio']],                      # a cover: out
+    ['s5', 'Alpha - Future Nostalgia (The Complete Deluxe Edition With Extra Long Bonus Material) [FLAC 24bit]', 'Alpha', '2020', 50000, 17, ['audio_music']],
+    ['s6', 'Alpha Story Time chapters 1-12', 'Alpha', '2019', 40000, 12, ['librivoxaudio']],                           # audiobook: out
+    ['s7', 'Alphabet Songs for Kids', 'Alpha', '2015', 30000, 10, ['opensource_audio']],                              # not theirs (one word creator... title not theirs)
+    ['s8', 'Alpha Radio Interview', '', '2021', 20000, 9, ['opensource_audio']],                                       # interview: out
+    ['s9', 'Alpha Live at Wembley 1999', '', '1999', 10000, 14, ['etree']],
+]
+asked = {'search': [], 'meta': []}
+def docs(rows):
+    return {'response': {'numFound': len(rows), 'docs': [{'identifier': i, 'title': t, 'creator': c, 'year': y, 'downloads': d, 'mediatype': 'audio', 'collection': col} for i, t, c, y, d, n, col in rows]}}
+async def route2(r):
+    url = r.request.url; u = urlparse(url)
+    hdr = {'Access-Control-Allow-Origin': '*'}
+    if u.netloc == 'archive.org' and u.path == '/advancedsearch.php':
+        q = parse_qs(u.query)['q'][0]; asked['search'].append(q)
+        rows = ALPHA if 'Alpha' in q and 'audio' in q else []
+        return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(docs(rows) if rows else {'response': {'numFound': 0, 'docs': []}}))
+    if u.netloc == 'archive.org' and u.path.startswith('/metadata/'):
+        i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
+        n = {x[0]: x[5] for x in ALPHA}.get(i, 0)
+        return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(mp3s(n)))
+    if u.netloc == 'archive.org' and u.path.startswith('/services/img/'):
+        return await r.fulfill(status=200, content_type='image/jpeg', body=THUMB_BYTES)
+    return await route(r)
+
+ROW = """(()=>{ var g = document.getElementById('stationsGrid'); var kids = Array.from(g.children).map(function(e){ return e.className.split(' ').filter(function(c){ return /artist-|grid-section|cl-row/.test(c); }).join('.') + ':' + (e.firstChild && e.firstChild.textContent || '').slice(0, 14); });
+  var lab = g.querySelector('.artist-streaming-label'), row = g.querySelector('.artist-streaming-row');
+  var all = Array.from(g.children);
+  var gen = g.querySelector('.artist-genres-head'), al = g.querySelector('.artist-albums');
+  return { label: lab ? lab.firstChild.textContent : null, kids: kids,
+    ids: row ? Array.from(row.querySelectorAll('.tile')).map(function(t){ return t.dataset.iaid; }) : null,
+    names: row ? Array.from(row.querySelectorAll('.tile-name')).map(function(t){ return t.textContent; }) : null,
+    subs: row ? Array.from(row.querySelectorAll('.tile-sub')).map(function(t){ return t.textContent; }) : null,
+    after: all.indexOf(lab) > all.indexOf(al), before: gen ? all.indexOf(row) < all.indexOf(gen) && all.indexOf(row) === all.indexOf(lab) + 1 : null,
+    sw: row ? row.scrollWidth : 0, cw: row ? row.clientWidth : 0 }; })()"""
+
+async def run(b, theme, w=327, h=675, tag=''):
+    T = f'[{theme}{tag}]'
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=3.3, is_mobile=(w < 900), has_touch=(w < 900), color_scheme=theme)
+    await ctx.add_init_script(MOCK); await ctx.add_init_script(AUTO_NOTICE)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await pg.route('**/*', route2)
+    await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
+    await pg.evaluate("""(function(){ var ov=document.getElementById('addMusicOverlay'); if(ov) ov.classList.add('open');
+      var btn=document.getElementById('addMusicFolderBtn'); btn.disabled=false; btn.click(); })()""")
+    for _ in range(60):
+        await pg.wait_for_timeout(500)
+        if await pg.evaluate('__v.tracks()') >= 5: break
+    await pg.evaluate("document.getElementById('addMusicOverlay').classList.remove('open')")
+    await pg.wait_for_timeout(300); await pg.evaluate('__v.hide()')
+
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(4000)
+    r = await pg.evaluate(ROW)
+    print(r['kids'])
+    check(r['label'] == 'Now Streaming', f'{T} heading "Now Streaming" {r["label"]}')
+    check(r['ids'] == ['s1', 's5', 's9'], f'{T} album-like items only: single, cover, audiobook, interview, not-theirs out; FLAC/MP3 duplicates once {r["ids"]}')
+    check(r['names'][0] == 'Live from the Royal Albert Hall (2024)', f'{T} title tidied (artist and FLAC dropped) {r["names"]}')
+    check(r['subs'][0] == '20 songs · 2024', f'{T} songs and year {r["subs"]}')
+    check(r['after'] and r['before'], f'{T} below Albums, directly above Genres {r["after"]} {r["before"]}')
+    await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(700)
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-row.png')
+    await pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); await pg.wait_for_timeout(500)
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-bottom.png')
+
+    # kept: reopening is instant and doesn't ask again
+    n1 = len(asked['search'])
+    await pg.evaluate("__v.open('Bravo')"); await pg.wait_for_timeout(1500)
+    rb = await pg.evaluate(ROW)
+    check(rb['label'] is None, f'{T} Bravo: nothing found, no heading')
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(800)
+    r2 = await pg.evaluate(ROW)
+    check(r2['ids'] == ['s1', 's5', 's9'] and r2['before'], f'{T} Alpha again shown at once from the cache, still above Genres')
+    check(await pg.evaluate("window.__amplifyIsCache('amplifyFallback:amplifyArtistStreaming')"), f'{T} a cache, so backups skip it')
+
+    # tap plays the whole album
+    asked['meta'].clear()
+    await pg.evaluate("document.querySelector('.artist-streaming-row .tile').click()"); await pg.wait_for_timeout(1500)
+    check('s1' in asked['meta'], f'{T} tapping streams that item {asked["meta"]}')
+    q = await pg.evaluate("__t.ev('playQueue ? playQueue.length : 0')")
+    check(q == 20, f'{T} the 20 songs are queued {q}')
+
+    # off with archive.org in Sources
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(800)
+    await pg.evaluate("(()=>{ var s = document.getElementById('archiveSourceSelect'); s.value = 'off'; s.dispatchEvent(new Event('change')); })()"); await pg.wait_for_timeout(400)
+    check((await pg.evaluate(ROW))['label'] is None, f'{T} archive.org off: row goes')
+    await pg.evaluate("(()=>{ var s = document.getElementById('archiveSourceSelect'); s.value = 'on'; s.dispatchEvent(new Event('change')); })()"); await pg.wait_for_timeout(800)
+    check((await pg.evaluate(ROW))['ids'] == ['s1', 's5', 's9'], f'{T} on again: back')
+    check(not errs, f'{T} no page errors {errs}')
+    await ctx.close()
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/opt/pw-browsers/chromium')
+        for theme in ('dark', 'light'):
+            asked['search'].clear(); asked['meta'].clear()
+            await run(b, theme)
+        await run(b, 'dark', 1400, 900, '-desktop')
+        await b.close()
+    print('ALL PASSED' if not fails else f'FAILS {len(fails)}')
+    sys.exit(1 if fails else 0)
+asyncio.run(main())
