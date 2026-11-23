@@ -97,6 +97,11 @@ async def run(b, theme, w=327, h=675):
     await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(800)
     await pg.screenshot(path=f'{shots}/aka-{theme}-page.png')
     check(not await pg.evaluate("window.__amplifyIsCache('amplifyArtistAliases')"), f'{T} saved as a setting, not a cache (backups keep it)')
+    # back to the Artists list: already merged, no refresh needed
+    await pg.evaluate("__t.ev(`runLibrarySection('artists')`)"); await pg.wait_for_timeout(1500)
+    tiles = await pg.evaluate("(()=>{ var g = document.getElementById('stationsGrid'); return g.innerText.split('\\n').filter(function(x){ return x.trim(); }).slice(0, 40); })()")
+    print(tiles)
+    check('Alpha' in tiles and not any('the Band' in x for x in tiles), f'{T} the Artists list is already merged after saving {tiles}')
     # a saved link to the band name opens Alpha
     await pg.evaluate("__t.ev(`openArtistPage(artistMatchKey('Alpha & the Band'))`)"); await pg.wait_for_timeout(1500)
     check(await pg.evaluate("document.getElementById('artistHeroName').textContent") == 'Alpha', f'{T} the other name opens the same page')

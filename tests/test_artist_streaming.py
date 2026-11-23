@@ -42,6 +42,8 @@ ALPHA = [
     ['s11', 'Alpha - Home Movies', 'Alpha', '2001', 4000, 10, ['opensource_audio']],                              # has its own uploaded cover
     ['s12', 'Alpha - Obscure Demos Vault', 'Alpha', '2003', 3000, 9, ['opensource_audio']],                       # nothing found anywhere: placeholder
 ]
+WORDS = ['Amber','Birch','Cedar','Dune','Ember','Fjord','Glacier','Harbor','Isle','Jade','Kestrel','Lagoon','Meadow','Nebula']
+CHARLIE = [[f'c{i}', f'Charlie - {w} Sessions Album', 'Charlie', str(1990 + i), 90000 - i, 8, ['opensource_audio']] for i, w in enumerate(WORDS)]
 asked = {'search': [], 'meta': [], 'wave': 0, 'deezer': [], 'upload': 0}
 import struct, zlib
 def png(rgb, w=64, h=64):
@@ -56,11 +58,11 @@ async def route2(r):
     hdr = {'Access-Control-Allow-Origin': '*'}
     if u.netloc == 'archive.org' and u.path == '/advancedsearch.php':
         q = parse_qs(u.query)['q'][0]; asked['search'].append(q)
-        rows = ALPHA if 'Alpha' in q and 'audio' in q else []
+        rows = ALPHA if 'Alpha' in q and 'audio' in q else (CHARLIE if 'Charlie' in q and 'audio' in q else [])
         return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(docs(rows) if rows else {'response': {'numFound': 0, 'docs': []}}))
     if u.netloc == 'archive.org' and u.path.startswith('/metadata/'):
         i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
-        n = {x[0]: x[5] for x in ALPHA}.get(i, 0)
+        n = {x[0]: x[5] for x in ALPHA + CHARLIE}.get(i, 0)
         m = mp3s(n)
         if i == 's10': m['files'] += [{'name': 'Wah on B_03.png', 'format': 'PNG', 'size': '19692', 'source': 'derivative'}, {'name': 'Wah on B_03_spectrogram.png', 'format': 'Spectrogram', 'size': '275309', 'source': 'derivative'}]
         if i == 's11': m['files'].append({'name': 'Home Movies Cover.jpg', 'format': 'JPEG', 'size': '90000', 'source': 'original'})
@@ -137,6 +139,22 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-row.png')
     await pg.evaluate("window.scrollTo(0, document.body.scrollHeight)"); await pg.wait_for_timeout(500)
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-bottom.png')
+
+    # a long list: three rows, then Show all (build 750: up to 30)
+    await pg.evaluate("__v.open('Charlie')"); await pg.wait_for_timeout(6000)
+    vis_js = """(()=>{ var b = document.querySelector('.artist-streaming-row'), mo = document.querySelector('.artist-streaming-more button'); if(!b) return null; var r = b.getBoundingClientRect(); var ts = Array.from(b.querySelectorAll('.tile'));
+      return { n: ts.length, shown: ts.filter(function(t){ return t.getBoundingClientRect().bottom <= r.bottom + 1; }).length, btn: mo ? mo.textContent : null, mh: b.style.maxHeight }; })()"""
+    vis = await pg.evaluate(vis_js)
+    print(vis)
+    check(vis and vis['n'] == 14 and vis['btn'] == 'Show all', f'{T} 14 albums, collapsed behind Show all {vis}')
+    check(vis and vis['shown'] == (9 if w < 900 else vis['shown']), f'{T} three rows of three shown when collapsed {vis}')
+    await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'start' })"); await pg.wait_for_timeout(500)
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-collapsed.png')
+    await pg.evaluate("document.querySelector('.artist-streaming-more button').click()"); await pg.wait_for_timeout(900)
+    vis2 = await pg.evaluate("(()=>{ var b = document.querySelector('.artist-streaming-row'), r = b.getBoundingClientRect(); var ts = Array.from(b.querySelectorAll('.tile')); return { shown: ts.filter(function(t){ return t.getBoundingClientRect().bottom <= r.bottom + 1; }).length, btn: document.querySelector('.artist-streaming-more button').textContent }; })()")
+    check(vis2['shown'] == 14 and vis2['btn'] == 'Show less', f'{T} Show all reveals every album {vis2}')
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-expanded.png')
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
 
     # kept: reopening is instant and doesn't ask again
     n1 = len(asked['search'])

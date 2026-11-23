@@ -47520,23 +47520,23 @@
 
   // ---------- the artist's albums, ten at a time ----------
   var ARTIST_ALBUM_LIMIT = 10;
-  var artistAlbumsState = null;   // the box currently collapsed, so a resize can re-measure
+  var artistCollapseStates = { albums: null, stream: null };   // the box currently collapsed, so a resize can re-measure
 
-  function collapseArtistAlbums(box, btn){
-    var expanded = false;
+  function collapseArtistAlbums(box, btn, limit){
+    var expanded = false, LIM = limit || ARTIST_ALBUM_LIMIT, stateKey = limit ? 'stream' : 'albums';   // build 750: Now Streaming collapses to three rows
 
     // The bottom edge of the last row that is allowed to show: the top of the first tile over
     // the limit, less the gap above it. Measured rather than assumed, because how many tiles
     // make a row changes with the width of the window.
     function collapsedHeight(){
       var tiles = box.children;
-      if(tiles.length <= ARTIST_ALBUM_LIMIT) return null;
+      if(tiles.length <= LIM) return null;
       var gap = parseFloat(getComputedStyle(box).rowGap) || 0;
       // Measured against the box itself. offsetTop would be measured against the nearest
       // positioned ancestor, which is the page rather than this grid, so it carries the box's
       // own distance down the page with it and the collapsed height comes out far too large.
       var top = box.getBoundingClientRect().top;
-      return Math.max(0, tiles[ARTIST_ALBUM_LIMIT].getBoundingClientRect().top - top - gap);
+      return Math.max(0, tiles[LIM].getBoundingClientRect().top - top - gap);
     }
 
     function paint(){
@@ -47581,7 +47581,7 @@
     requestAnimationFrame(function(){
       if(!document.body.contains(box)) return;
       applyCollapsed();
-      artistAlbumsState = {
+      artistCollapseStates[stateKey] = {
         box: box,
         remeasure: function(){
           if(!document.body.contains(box)) return false;
@@ -47594,7 +47594,7 @@
   }
 
   window.addEventListener('resize', function(){
-    if(artistAlbumsState && !artistAlbumsState.remeasure()) artistAlbumsState = null;
+    Object.keys(artistCollapseStates).forEach(function(k){ var st = artistCollapseStates[k]; if(st && !st.remeasure()) artistCollapseStates[k] = null; });
   });
 
   // ---------- Music Videos on a favourite artist's page (build 126) ----------
@@ -48120,7 +48120,7 @@
   // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var NS_KEY = 'amplifyArtistStreaming';
   var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 4;   // build 745: wider search
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 30, NS_MIN_SONGS = 4, NS_FV = 5, NS_ROWS_SHOWN = 9;   // build 745: wider search
   var nsStore = null, nsPending = {};
   var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
   var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
@@ -48299,7 +48299,7 @@
     var p = archiveMergedDocs(nsSearches, nsDocs).then(function(all){
       var docs = all.filter(function(x){ return names.some(function(n){ return nsMatches(n, x); }); });
       docs.sort(function(a, b){ return b.downloads - a.downloads; });
-      docs = docs.slice(0, 30);
+      docs = docs.slice(0, 60);
       return nsCountSongs(docs).then(function(found){
         var order = {}; docs.forEach(function(x, i){ order[x.id] = i; });
         found.sort(function(a, b){ return order[a.id] - order[b.id]; });   // most downloaded first
@@ -48320,7 +48320,7 @@
     return p;
   }
   function clearArtistStreaming(){
-    stationsGrid.querySelectorAll('.artist-streaming-label, .artist-streaming-row').forEach(function(el){ el.remove(); });
+    stationsGrid.querySelectorAll('.artist-streaming-label, .artist-streaming-row, .artist-streaming-more').forEach(function(el){ el.remove(); });
   }
   function buildStreamingTile(it, artistName){
     var tile = buildEntityTile({
@@ -48359,8 +48359,18 @@
     rec.items.forEach(function(it){ row.appendChild(buildStreamingTile(it, entry.name)); });
     stationsGrid.appendChild(row);
     // Below Albums, above Genres (Genres and what follows it are put at the page's end).
+    var more = null;
+    if(rec.items.length > NS_ROWS_SHOWN){
+      more = document.createElement('div');
+      more.className = 'artist-albums-more artist-streaming-more';
+      var moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      more.appendChild(moreBtn);
+      stationsGrid.appendChild(more);
+      collapseArtistAlbums(row, moreBtn, NS_ROWS_SHOWN);
+    }
     var genres = stationsGrid.querySelector('.artist-genres-head');
-    if(genres){ stationsGrid.insertBefore(label, genres); stationsGrid.insertBefore(row, genres); }
+    if(genres){ stationsGrid.insertBefore(label, genres); stationsGrid.insertBefore(row, genres); if(more) stationsGrid.insertBefore(more, genres); }
   }
   function syncArtistStreaming(entry){
     if(!entry || !sourceOn('archive')){ clearArtistStreaming(); return; }
