@@ -12,7 +12,11 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.PluginHandle;
 
 public class MainActivity extends BridgeActivity {
@@ -24,6 +28,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(AmplifyPlayerPlugin.class);
     super.onCreate(bundle);
     fitWindowAroundBarsAndKeyboard();
+    guardLocalServer();
     // Build 274: followed podcasts are refreshed in the background about once an hour.
     PodcastRefreshWorker.schedule(this);
     // Build 237: while a Favorites cover on Home is held to drag it, the WebView's own long
@@ -43,6 +48,49 @@ public class MainActivity extends BridgeActivity {
     }
     ActivityCompat.requestPermissions(
         this, new String[] {"android.permission.POST_NOTIFICATIONS"}, 7);
+  }
+
+  /**
+   * Build 734: a song or picture whose file is gone (moved, renamed or deleted since the folder was
+   * scanned) made Capacitor's local server throw inside the WebView's request thread, which
+   * closed the whole app. Any error while answering a page request now becomes a plain "404 Not
+   * found" for that one request; the page already handles a failed read.
+   */
+  private void guardLocalServer() {
+    try {
+      if (getBridge() == null) return;
+      getBridge()
+          .setWebViewClient(
+              new BridgeWebViewClient(getBridge()) {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest request) {
+                  try {
+                    return super.shouldInterceptRequest(view, request);
+                  } catch (Throwable t) {
+                    try {
+                      CrashLog.info(
+                          MainActivity.this,
+                          "File not readable: "
+                              + (request == null ? "?" : request.getUrl().getLastPathSegment())
+                              + " ("
+                              + t.getClass().getSimpleName()
+                              + ")");
+                    } catch (Throwable ignored) {
+                    }
+                    return new WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        404,
+                        "Not Found",
+                        new java.util.HashMap<String, String>(),
+                        new java.io.ByteArrayInputStream(new byte[0]));
+                  }
+                }
+              });
+    } catch (Throwable ignored) {
+      // Capacitor's own client stays in place.
+    }
   }
 
   /**

@@ -4875,7 +4875,9 @@
     padding:7px 14px; font-size:12.5px; font-weight:600; cursor:pointer; }
   #artUrlPanel.saving-files .art-url-actions button, #artUrlPanel.saving-files .art-url-input-row,
   #artUrlPanel.saving-files .art-url-suggest-btn{ opacity:.45; pointer-events:none; }
-  .data-dialog-message{ font-size:13.5px; color:var(--text-dim); line-height:1.5; margin:0; }
+  /* Build 734: no message, however long, can fill the screen; it scrolls inside the dialog. */
+  .data-dialog-message{ font-size:13.5px; color:var(--text-dim); line-height:1.5; margin:0;
+    max-height:min(38vh, 260px); overflow-y:auto; overflow-x:hidden; overflow-wrap:anywhere; word-break:break-word; -webkit-overflow-scrolling:touch; }
   .data-dialog-message.err{ color:var(--danger); }
 
   .cs-field{ margin-bottom:14px; }
@@ -20123,8 +20125,11 @@
       var t = r && r.text;
       if(!t) return;
       setTimeout(function(){
+        // Build 734: a short summary (the error and its first few lines), never the whole trace.
+        var lines = String(t).split('\n').filter(function(l){ return l.trim(); });
+        var shortTxt = lines.slice(0, 5).map(function(l){ return l.length > 160 ? l.slice(0, 160) + '…' : l; }).join('\n');
         openDataDialog('Amplify closed unexpectedly',
-          'The app stopped last time because of this error. A screenshot of it helps fix it:\n\n' + String(t).split('\n').slice(0, 22).join('\n'), true);
+          'The app stopped last time because of an error. A screenshot of this helps fix it:\n\n' + shortTxt, true);
         try{ dataDialogMessage.style.whiteSpace = 'pre-wrap'; dataDialogMessage.style.fontSize = '11.5px'; dataDialogMessage.style.textAlign = 'left'; }catch(e){}
       }, 1200);
     })['catch'](function(){});
@@ -41402,7 +41407,9 @@
     // Build 375: Settings stays open underneath (it is a full page now, so closing it dropped
     // the person on the homepage); the message comes up over it and OK returns to Settings.
     dataDialogTitle.textContent = title;
-    dataDialogMessage.textContent = msg;
+    dataDialogMessage.textContent = String(msg == null ? '' : msg).slice(0, 1500);
+    dataDialogMessage.style.whiteSpace = ''; dataDialogMessage.style.fontSize = ''; dataDialogMessage.style.textAlign = '';
+    dataDialogMessage.scrollTop = 0;
     dataDialogMessage.classList.toggle('err', !!isErr);
     dataDialogOverlay.classList.add('open');
   }
