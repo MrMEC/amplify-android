@@ -37468,13 +37468,41 @@
     }
     return out.slice(0, RELATED_MAX);
   }
-  // What the page shows: the artists the listener added, then the suggestions they haven't removed.
-  function relatedFor(ak){
+  // What the page shows: the artists the listener added, then the suggestions they haven't removed,
+  // in the order the listener dragged them into (build 736) when they have.
+  function relatedBase(ak){
     var auto = relatedAuto(ak), rec = relatedMan[ak] || {}, add = Array.isArray(rec.add) ? rec.add : [], hide = Array.isArray(rec.hide) ? rec.hide : [];
     var out = [];
     add.forEach(function(k){ if(out.indexOf(k) === -1 && relatedOk(findArtistEntry(k), ak)) out.push(k); });
     auto.forEach(function(k){ if(out.indexOf(k) === -1 && hide.indexOf(k) === -1) out.push(k); });
     return { keys: out, auto: auto };
+  }
+  function relatedFor(ak){
+    var b = relatedBase(ak), rec = relatedMan[ak] || {};
+    if(Array.isArray(rec.order) && rec.order.length){
+      var seen = {}, ord = [];
+      rec.order.forEach(function(k){ if(b.keys.indexOf(k) !== -1 && !seen[k]){ seen[k] = 1; ord.push(k); } });
+      b.keys.forEach(function(k){ if(!seen[k]) ord.push(k); });
+      return { keys: ord, auto: b.auto };
+    }
+    return b;
+  }
+  // Keeps a list order only when it differs from the default (added first, then suggestions).
+  function relatedStoreOrder(rec, keys, defaults){
+    var same = keys.length === defaults.length && keys.every(function(k, i){ return k === defaults[i]; });
+    if(same) delete rec.order; else rec.order = keys.slice(0, RELATED_EDIT_MAX);
+  }
+  function relatedPrune(ak, rec){
+    if((rec.add && rec.add.length) || (rec.hide && rec.hide.length) || (rec.order && rec.order.length)) relatedMan[ak] = rec; else delete relatedMan[ak];
+    saveRelatedMan();
+  }
+  // Dropped in a new place on the page: the whole shown order is kept.
+  function saveRelatedOrder(ak, keys){
+    var rec = relatedMan[ak] ? JSON.parse(JSON.stringify(relatedMan[ak])) : {};
+    if(!Array.isArray(rec.add)) rec.add = [];
+    if(!Array.isArray(rec.hide)) rec.hide = [];
+    relatedStoreOrder(rec, keys, relatedBase(ak).keys);
+    relatedPrune(ak, rec);
   }
   function renderArtistRelated(entry){
     if(!entry || activeArtistKey !== entry.key) return;
@@ -37497,7 +37525,9 @@
     if(!entries.length) return;
     var row = document.createElement('div');
     row.className = 'gp-row gp-artists'; row.id = 'artistRelated'; row.setAttribute('data-related-sec', '1');
-    entries.forEach(function(e){ row.appendChild(buildArtistTile(e)); });
+    entries.forEach(function(e){ var tl = buildArtistTile(e); tl._relKey = e.key; row.appendChild(tl); });
+    // Hold an artist and drag it sideways to reorder, like Favorites; a tap still opens the artist.
+    attachHoldReorder(row, { item: '.tile', keyOf: function(el){ return el._relKey; }, onDrop: function(keys){ saveRelatedOrder(entry.key, keys); } });
     stationsGrid.appendChild(row);
   }
   var relEditState = null;
@@ -37557,7 +37587,7 @@
   function openRelatedEditDialog(entry){
     var e = relEditEls();
     relEditState = { entry: entry, list: relatedFor(entry.key).keys.slice() };
-    e.lede.textContent = 'Artists in your library shown on ' + entry.name + '’s page. Remove any, or add your own.';
+    e.lede.textContent = 'Artists in your library shown on ' + entry.name + '’s page. Remove any, or add your own. Hold and drag an artist on the page to reorder.';
     e.addIn.value = ''; relEditNote(''); e.pick.innerHTML = '';
     e.reset.hidden = !relatedMan[entry.key];
     relEditRows();
@@ -37569,8 +37599,9 @@
     var ak = st.entry.key, auto = relatedAuto(ak);
     var add = st.list.filter(function(k){ return auto.indexOf(k) === -1; });
     var hide = auto.filter(function(k){ return st.list.indexOf(k) === -1; });
-    if(add.length || hide.length) relatedMan[ak] = { add: add, hide: hide }; else delete relatedMan[ak];
-    saveRelatedMan();
+    var rec = { add: add, hide: hide };
+    relatedStoreOrder(rec, st.list, add.concat(auto.filter(function(k){ return st.list.indexOf(k) !== -1; })));
+    relatedPrune(ak, rec);
     var entry = st.entry;
     closeRelatedEditDialog();
     renderArtistRelated(entry);
@@ -57791,8 +57822,8 @@
             var r = data.relatedArtists[ak];
             if(relatedMan[ak] || !r || typeof r !== 'object') return;
             function keys(l){ return Array.isArray(l) ? l.filter(function(x){ return typeof x === 'string' && x.length <= 120; }).slice(0, RELATED_EDIT_MAX) : []; }
-            var a = keys(r.add), h = keys(r.hide);
-            if(a.length || h.length) relatedMan[ak] = { add: a, hide: h };
+            var a = keys(r.add), h = keys(r.hide), o = keys(r.order);
+            if(a.length || h.length || o.length) relatedMan[ak] = { add: a, hide: h, order: o };
           });
           saveRelatedMan();
         }
