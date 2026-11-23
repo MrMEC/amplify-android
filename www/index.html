@@ -2248,6 +2248,9 @@
   @media (max-width: 900px){
     .artist-albums{ grid-template-columns: repeat(2, minmax(0,1fr)); gap:28px 14px; }
   }
+  @media (max-width: 900px){
+    body .artist-albums.artist-streaming-row{ grid-template-columns: repeat(3, minmax(0,1fr)); gap:24px 12px; }
+  }
 
   /* On a tinted detail page the back control is a disc opposite the menu button rather than a
      labelled pill, so the two top corners match and neither competes with the artwork. */
@@ -48201,7 +48204,7 @@
     var label = appendGridSection('Now Streaming');
     label.classList.add('artist-streaming-label');
     var row = document.createElement('div');
-    row.className = 'cl-row artist-streaming-row';
+    row.className = 'artist-albums artist-streaming-row';   // build 748: laid out like Albums, three across on a phone
     rec.items.forEach(function(it){ row.appendChild(buildStreamingTile(it, entry.name)); });
     stationsGrid.appendChild(row);
     // Below Albums, above Genres (Genres and what follows it are put at the page's end).

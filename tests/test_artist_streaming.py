@@ -124,6 +124,11 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.evaluate("document.querySelector('.artist-streaming-row').scrollLeft = 0"); await pg.wait_for_timeout(500)
     imgs = await pg.evaluate("""(()=>{ var o = {}; document.querySelectorAll('.artist-streaming-row .tile').forEach(function(t){ var i = t.querySelector('img'); o[t.dataset.iaid] = i ? i.getAttribute('src') : null; }); return o; })()""")
     print(imgs)
+    lay = await pg.evaluate("""(()=>{ var ts = Array.from(document.querySelectorAll('.artist-streaming-row .tile')); var tops = ts.map(function(t){ return Math.round(t.getBoundingClientRect().top); }); var r = document.querySelector('.artist-streaming-row').getBoundingClientRect();
+      return { cols: tops.filter(function(x){ return x === tops[0]; }).length, rows: new Set(tops).size, n: ts.length, grid: getComputedStyle(document.querySelector('.artist-streaming-row')).display, over: document.querySelector('.artist-streaming-row').scrollWidth > r.width + 1, w: Math.round(ts[0].getBoundingClientRect().width) }; })()""")
+    print(lay)
+    if w < 900: check(lay['grid'] == 'grid' and lay['cols'] == 3 and lay['rows'] == 2 and not lay['over'], f'{T} three albums per row, laid out like Albums {lay}')
+    else: check(lay['grid'] == 'grid' and not lay['over'], f'{T} desktop: the Albums grid {lay}')
     await pg.wait_for_timeout(1500)
     check(asked['wave'] == 0, f'{T} archive.org waveform picture never requested {asked["wave"]}')
     check(imgs.get('s10') == 'https://cdn.deezer.test/fn.png', f'{T} multitracks album gets the looked-up release cover {imgs.get("s10")}')
