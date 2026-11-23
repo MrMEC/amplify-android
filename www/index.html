@@ -1850,6 +1850,8 @@
   .nph-flow-info .nph-line:empty{ display:block; }
   /* build 558: its room is kept, so every cover's words sit at the same height */
   .nph-flow-info .nph-kicker{ color:var(--text-dim); margin-bottom:0; text-shadow:none; }
+  /* Build 754 (Mark): the Home carousel's kind label ("Song", "Podcast", "Station"...) in the theme's colour; only there. */
+  #npHero.home-hero .nph-kicker{ color:var(--accent); }
   .nph-flow-info .nph-title{ color:var(--text); font-size:18px; width:100%; text-shadow:none; }
   .nph-flow-info .nph-line{ color:var(--text-dim); font-weight:600; margin-top:0; max-width:100%; text-shadow:none; }
   .nph-flow-info .nph-line{ font-size:14px; }
@@ -49534,7 +49536,9 @@
     if(!al.loading) return;
     extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
       var list = archivePlayables(meta, it);
-      if(archiveSearchAll()) list.forEach(function(t){ t.iaNoHistory = true; });
+      // Build 754 (Mark): an album from the artist's own page is kept like any other listen (Continue Listening,
+      // the Home carousel), even with Search everything on -- that setting is about search results.
+      list.forEach(function(t){ t.collectionName = al.album; if(al.artist) t.artistName = al.artist; t.iaAlbum = true; });
       if(!list.length){
         delete streamAlbums[key];
         archiveNothingNotice(meta, it);
@@ -59801,6 +59805,13 @@
       o.kicker = 'Audiobook';
       o.title = item.collectionName || item.name || '';
       o.line = [item.collectionName ? item.name : '', item.artistName].filter(Boolean).join(' · ');
+    } else if(isPodcastTrack(item) && /^ia:/.test(String(item.guid || '')) && !item.isVideo && !item.archiveVideo){
+      // Build 754 (Mark): a song from archive.org (a Now Streaming album, a search result) is a Song, not a Podcast.
+      var iaAlbum = item.collectionName ? nsTitle(item.collectionName, item.artistName || '') : '';
+      o.kicker = 'Song';
+      o.title = item.name || '';
+      if(heroCardsOn()){ o.line = item.artistName || ''; o.line2 = iaAlbum; }
+      else o.line = [item.artistName, iaAlbum].filter(Boolean).join(' \u00b7 ');
     } else if(isPodcastTrack(item)){
       o.kicker = 'Podcast';
       o.title = item.collectionName || item.artistName || item.name || '';
