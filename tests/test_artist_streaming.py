@@ -106,12 +106,27 @@ async def run(b, theme, w=327, h=675, tag=''):
     check(r2['ids'] == ['s1', 's5', 's9'] and r2['before'], f'{T} Alpha again shown at once from the cache, still above Genres')
     check(await pg.evaluate("window.__amplifyIsCache('amplifyFallback:amplifyArtistStreaming')"), f'{T} a cache, so backups skip it')
 
-    # tap plays the whole album
+    # tap opens an album page with every song listed
     asked['meta'].clear()
-    await pg.evaluate("document.querySelector('.artist-streaming-row .tile').click()"); await pg.wait_for_timeout(1500)
-    check('s1' in asked['meta'], f'{T} tapping streams that item {asked["meta"]}')
+    await pg.evaluate("document.querySelector('.artist-streaming-row .tile').click()"); await pg.wait_for_timeout(1800)
+    ap = await pg.evaluate("""(()=>({ album: document.body.classList.contains('album-open'), name: document.getElementById('albumHeroName').textContent,
+      artist: document.getElementById('albumHeroArtist').textContent, meta: document.getElementById('albumHeroMeta').textContent,
+      rows: document.querySelectorAll('#stationsGrid .song-row').length, first: (document.querySelector('#stationsGrid .song-row .song-row-title')||{}).textContent,
+      favHidden: document.getElementById('albumFavBtn').hidden, playing: !!(window.currentStation && currentStation.guid) }))()""")
+    print(ap)
+    check(ap['album'] and ap['name'] == 'Live from the Royal Albert Hall (2024)' and ap['artist'] == 'Alpha', f'{T} album page opens with title and artist {ap}')
+    check(ap['rows'] == 20 and ap['first'] == 'Track 1', f'{T} all 20 songs listed, none started yet {ap["rows"]} {ap["first"]}')
+    check(ap['meta'] == 'Archive.org \u00b7 2024' and ap['favHidden'], f'{T} meta line, no favourite button {ap["meta"]}')
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-album.png')
+    await pg.evaluate("window.scrollTo(0, 600)"); await pg.wait_for_timeout(500)
+    await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-album-scrolled.png')
+    await pg.evaluate("window.scrollTo(0, 0)")
+    await pg.evaluate("document.querySelectorAll('#stationsGrid .song-row')[2].click()"); await pg.wait_for_timeout(1200)
     q = await pg.evaluate("__t.ev('playQueue ? playQueue.length : 0')")
-    check(q == 20, f'{T} the 20 songs are queued {q}')
+    cur = await pg.evaluate("__t.ev('currentStation && currentStation.name')")
+    check(q == 20 and cur == 'Track 3', f'{T} tapping a song plays it with the 20-song queue {q} {cur}')
+    await pg.evaluate("document.getElementById('detailBackBtn') && document.getElementById('detailBackBtn').click()"); await pg.wait_for_timeout(900)
+    check(await pg.evaluate("document.body.classList.contains('artist-open')"), f'{T} back returns to the artist page')
 
     # off with archive.org in Sources
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(800)

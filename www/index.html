@@ -7382,8 +7382,8 @@
     /* Build 567 (Mark): the profile picture fades out at the same scroll position and with the same
        timing as Home's Amplify logo (see .brand, hdr-scrolled), and fades back in when the page is
        scrolled up, on every page. It never slides. Not tappable while it is faded out. */
-    html body.hdr-av-off .sidebar-top .hamburger-btn .hb-avatar{ opacity:0; }
-    html body.hdr-av-off .sidebar-top .hamburger-btn{ pointer-events:none; }
+    /* Build 741 (Mark): the profile picture no longer fades out or stops being tappable on scroll;
+       it stays visible and tappable on every page (the Amplify logo still fades). */
     .hb-avatar img{ width:100%; height:100%; object-fit:cover; display:block; border-radius:50%; }
     .hb-avatar svg{ width:58%; height:58%; }
     /* Just the picture: no disc behind it, on any page. */
@@ -48043,7 +48043,7 @@
         img.onerror = function(){ img.remove(); };
         art.appendChild(img);
       },
-      onClick: function(){ playArchiveItem(it, tile, { noHistory: archiveSearchAll() }); }
+      onClick: function(){ openStreamAlbumPage(it, activeArtistKey, artistName); }
     });
     tile.dataset.iaid = it.id;
     tile.setAttribute('aria-label', 'Stream from archive.org: ' + it.title);
@@ -49119,6 +49119,37 @@
     slideInPage();
   }
 
+  // Build 741 (Mark): a Now Streaming tile opens an album page, like a library album: cover, Play and
+  // Shuffle, the menu, and every song listed. The songs come from the item's archive.org file list.
+  var streamAlbums = {};
+  function openStreamAlbumPage(it, artistKey, artistName){
+    var key = 'stream:' + it.id;
+    var al = streamAlbums[key];
+    if(!al){
+      al = streamAlbums[key] = { key: key, stream: true, album: nsTitle(it.title, artistName), artist: artistName || it.creator || '', year: it.year || '',
+        various: false, tracks: [], loading: true, item: it,
+        artFrom: { type: 'podcast', guid: 'ia:' + it.id + '/cover', name: it.title, favicon: archiveArtUrl(it.id) } };
+    }
+    slideOverTo(function(){ openAlbumPageNow(key, artistKey); });
+    if(!al.loading) return;
+    extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
+      var list = archivePlayables(meta, it);
+      if(archiveSearchAll()) list.forEach(function(t){ t.iaNoHistory = true; });
+      if(!list.length){
+        delete streamAlbums[key];
+        archiveNothingNotice(meta, it);
+        leaveMissingPage(function(){ return activeAlbumKey === key; });
+        return;
+      }
+      al.tracks = list; al.loading = false;
+      if(activeAlbumKey === key) renderAlbumPage(key);
+    })['catch'](function(){
+      delete streamAlbums[key];
+      setStatus('Could not reach the Internet Archive.', true);
+      leaveMissingPage(function(){ return activeAlbumKey === key; });
+    });
+  }
+
   function renderAlbumPage(key){
     key = resolveAlbumKey(key);
     if(activeAlbumKey) activeAlbumKey = key;
@@ -49127,6 +49158,7 @@
     for(var i = 0; i < albums.length; i++){
       if(albums[i].key === key){ album = albums[i]; break; }
     }
+    if(!album && streamAlbums[key]) album = streamAlbums[key];   // build 741: a Now Streaming album
     resetStationsGrid();
     if(!album){
       hideAlbumHero();
@@ -49165,6 +49197,7 @@
 
     stationsGrid.classList.add('grid-songs');
     stationsGrid.classList.add('grid-album');
+    if(album.stream && album.loading){ stationsGrid.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>'; return; }
     album.tracks.forEach(function(t, i){
       stationsGrid.appendChild(buildSongRow(t, {
         number: t.trackNo || (i + 1), hideSub: !album.various, subArtistOnly: album.various,
@@ -49179,7 +49212,7 @@
     albumHero.style.display = '';
 
     albumHeroArt.dataset.albumKey = album.key;
-    renderStationArt(albumHeroArt, artSourceForTracks(album.tracks) || { name: album.album });
+    renderStationArt(albumHeroArt, album.artFrom || artSourceForTracks(album.tracks) || { name: album.album });
     watchPageTint(albumHeroArt);
 
     albumHeroName.textContent = album.album;
@@ -49215,7 +49248,7 @@
       if(!bits.length && t.genre) bits.push(t.genre);
       if(bits.length === 1 && t.year && bits.indexOf(t.year) === -1) bits.push(t.year);
     }
-    albumHeroMeta.textContent = bits.join(' · ');
+    albumHeroMeta.textContent = album.stream ? ['Archive.org', album.year].filter(Boolean).join(' · ') : bits.join(' · ');
 
     var albumKeys = {};
     album.tracks.forEach(function(t){ albumKeys[favKey(t)] = true; });
@@ -49228,9 +49261,12 @@
     albumShuffleBtn.onclick = function(){
       if(album.tracks.length) playShuffled(album.tracks, album.album);
     };
-    var fav = albumFavRecord(album);
-    syncAlbumFavBtn(fav);
+    // Build 741: a Now Streaming album has no favourite, cover or tag editing (it isn't in the library).
+    albumFavBtn.hidden = !!album.stream;
+    var fav = album.stream ? null : albumFavRecord(album);
+    if(fav) syncAlbumFavBtn(fav);
     albumFavBtn.onclick = function(){
+      if(!fav) return;
       toggleFavorite(fav);
       syncAlbumFavBtn(fav);
       closeAlbumMenu();
@@ -49243,8 +49279,8 @@
     // same MusicBrainz suggestions. Not offered for "Singles": untagged songs don't share a
     // cover (see customArtFor), so one set here would show nowhere.
     var tagged = album.tracks.filter(function(t){ return String(t.album || '').trim(); })[0];
-    albumArtEditBtn.hidden = !tagged;
-    albumTagsBtn.hidden = !tagged || !album.tracks.every(isLocalTrack);
+    albumArtEditBtn.hidden = !tagged || !!album.stream;
+    albumTagsBtn.hidden = !tagged || !!album.stream || !album.tracks.every(isLocalTrack);
     albumTagsBtn.onclick = function(){ closeAlbumMenu(); openAlbumTagSheet(album); };
     albumArtEditBtn.onclick = function(){
       closeAlbumMenu();
