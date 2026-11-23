@@ -47823,7 +47823,7 @@
   // (two days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var AA_KEY = 'amplifyArtistArchive';
   var AA_TTL_MS = 7 * 24 * 60 * 60 * 1000, AA_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var AA_MAX_ARTISTS = 150, AA_MAX_ITEMS = 24, AA_FV = 1;
+  var AA_MAX_ARTISTS = 150, AA_MAX_ITEMS = 24, AA_FV = 2;   // build 745: 2 = the wider search; older answers are asked again
   var aaStore = null, aaPending = {};
   function aaMap(){ if(!aaStore) aaStore = lsGet(AA_KEY) || {}; return aaStore; }
   function aaSave(){
@@ -47854,15 +47854,40 @@
         || t.indexOf(n + ' music video') === 0 || t.indexOf('- ' + n + ' -') >= 0 || (t.length > n.length + 3 && t.slice(-(n.length + 3)) === ' - ' + n);
     });
   }
+  // Build 745 (Mark): "Prince - Gold (Official Music Video)" was missing from Prince's row. A common name
+  // ("Prince": 14,791 videos) filled the one search's top 100 by downloads with Prince of Persia, The Little
+  // Prince and the like, so the artist's own videos never made it in. Now several narrower searches are
+  // made together and merged: the items whose creator is the artist (two pages), and the items whose title
+  // has the name plus a word that says it's music (two pages). aaMatches still decides what is theirs.
+  function archiveMergedDocs(searches, mapDocs){
+    var reqs = [];
+    searches.forEach(function(sr){
+      (sr.pages || [1]).forEach(function(pg){
+        reqs.push(extJson(sr.url ? sr.url(pg) : archiveQueryUrl(sr.q, 100, pg), { 'Accept': 'application/json' }).then(function(d){ return d || {}; }, function(){ return null; }));
+      });
+    });
+    return Promise.all(reqs).then(function(list){
+      if(list.every(function(x){ return !x; })) throw new Error('archive.org unreachable');
+      var seen = {}, out = [];
+      list.forEach(function(d){ if(d) mapDocs(d).forEach(function(x){ if(!seen[x.id]){ seen[x.id] = 1; out.push(x); } }); });
+      return out;
+    });
+  }
+  var AA_MUSIC_WORDS = 'title:(official OR "music video" OR live OR concert OR unplugged OR mtv OR video OR performance OR session)';
   function loadArtistArchive(entry){
     var k = entry.key, rec = aaMap()[k];
     if(aaFresh(rec)) return Promise.resolve(rec);
     if(aaPending[k]) return aaPending[k];
     var name = sanitizeArtistName(entry.name).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
     if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
-    var q = '(creator:"' + name + '" OR title:"' + name + '") AND mediatype:movies';
-    var p = extJson(archiveQueryUrl(q, 100, 1), { 'Accept': 'application/json' }).then(function(d){
-      var docs = archiveDocs(d).filter(function(x){ return aaMatches(name, x); }).slice(0, 40);
+    var vm = 'mediatype:movies';
+    var p = archiveMergedDocs([
+      { q: 'creator:"' + name + '" AND ' + vm, pages: [1, 2] },
+      { q: 'title:"' + name + '" AND ' + AA_MUSIC_WORDS + ' AND ' + vm, pages: [1, 2] }
+    ], archiveDocs).then(function(all){
+      var docs = all.filter(function(x){ return aaMatches(name, x); });
+      docs.sort(function(a, b){ return b.downloads - a.downloads; });
+      docs = docs.slice(0, 40);
       return archiveOnlyPlayable(docs).then(function(items){
         items = items.slice(0, AA_MAX_ITEMS).map(function(x){ x.live = AA_LIVE_RE.test(x.title); return x; });
         var r = { ts: Date.now(), fv: AA_FV, items: items };
@@ -47943,7 +47968,7 @@
   // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var NS_KEY = 'amplifyArtistStreaming';
   var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 1;
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 2;   // build 745: wider search
   var nsStore = null, nsPending = {};
   var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
   var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
@@ -47982,10 +48007,10 @@
     var k = aaNorm(nsTitle(title, artistName)).replace(/\b(19|20)\d\d\b/g, '').replace(/\b(the|deluxe|edition|remastered|official)\b/g, '').replace(/[^a-z0-9]+/g, '');
     return k || aaNorm(title);
   }
-  function nsQueryUrl(q){
+  function nsQueryUrl(q, pg){
     return 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(q)
       + '&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=mediatype&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=downloads&fl%5B%5D=collection'
-      + '&sort%5B%5D=' + encodeURIComponent('downloads desc') + '&rows=100&page=1&output=json';
+      + '&sort%5B%5D=' + encodeURIComponent('downloads desc') + '&rows=100&page=' + (pg || 1) + '&output=json';
   }
   function nsDocs(d){
     var raw = (d && d.response && d.response.docs) || [];
@@ -48014,9 +48039,15 @@
     if(nsPending[k]) return nsPending[k];
     var name = sanitizeArtistName(entry.name).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
     if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
-    var q = '(creator:"' + name + '" OR title:"' + name + '") AND mediatype:(audio OR etree)';
-    var p = extJson(nsQueryUrl(q), { 'Accept': 'application/json' }).then(function(d){
-      var docs = nsDocs(d).filter(function(x){ return nsMatches(name, x); }).slice(0, 30);
+    var am = 'mediatype:(audio OR etree)';
+    var noBooks = 'NOT collection:(librivoxaudio OR audio_bookspoetry OR audio_podcast OR podcasts OR audio_religion OR radioprograms OR oldtimeradio)';
+    var p = archiveMergedDocs([
+      { url: function(pg){ return nsQueryUrl('creator:"' + name + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] },
+      { url: function(pg){ return nsQueryUrl('title:"' + name + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] }
+    ], nsDocs).then(function(all){
+      var docs = all.filter(function(x){ return nsMatches(name, x); });
+      docs.sort(function(a, b){ return b.downloads - a.downloads; });
+      docs = docs.slice(0, 30);
       return nsCountSongs(docs).then(function(found){
         var order = {}; docs.forEach(function(x, i){ order[x.id] = i; });
         found.sort(function(a, b){ return order[a.id] - order[b.id]; });   // most downloaded first
