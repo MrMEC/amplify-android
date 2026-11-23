@@ -47475,8 +47475,11 @@
         featLabel.addEventListener('click', openPl);
         featLabel.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openPl(); } });
       })(p);
+      // Build 756 (Mark): songs sit in the grid as covers, three to a row like the stations, and play
+      // through the playlist's songs in order.
+      var featSongs = extra.filter(isLocalTrack);
       extra.forEach(function(item){
-        stationsGrid.appendChild(buildTile(item));
+        stationsGrid.appendChild(buildTile(item, false, { asTile: true, list: featSongs, label: p.label }));
         total++;
       });
     });
@@ -57765,10 +57768,12 @@
     return row;
   }
 
-  function buildTile(station, draggableMode){
+  function buildTile(station, draggableMode, opts){
     // A song gets the row layout wherever it appears. Playlist reordering is the exception:
-    // that mode is about dragging squares around a grid.
-    if(!draggableMode && isLocalTrack(station)) return buildSongRow(station);
+    // that mode is about dragging squares around a grid. So is a grid of covers that asks for
+    // squares (opts.asTile, build 756: an artist page's Featuring section).
+    var songTile = !!(opts && opts.asTile) && isLocalTrack(station);
+    if(!draggableMode && !songTile && isLocalTrack(station)) return buildSongRow(station);
     // A favourited artist is a page, not a stream: without this it fell through to the
     // station tile, which painted no art and opened Now Playing on a record that has
     // nothing to play.
@@ -57797,6 +57802,14 @@
     name.className = 'tile-name';
     name.textContent = stripExclusively(station.name);
     tile.appendChild(name);
+    if(songTile){
+      // A song as a cover: its album under the name, like an album tile's line.
+      tile.classList.add('song-cover-tile');
+      var sub = document.createElement('div');
+      sub.className = 'tile-sub';
+      sub.textContent = station.album || station.artist || '';
+      if(sub.textContent) tile.appendChild(sub);
+    }
 
     if(draggableMode){
       // Reordering a playlist's stations: dragging replaces the normal click-to-play
@@ -57828,7 +57841,10 @@
     } else {
       // Tapping a station starts it. The Now Playing screen is no longer a stop on the way
       // there -- it is reached by tapping the player bar once something is playing.
-      tile.addEventListener('click', function(){ playEntity(station); });
+      tile.addEventListener('click', function(){
+        if(songTile && opts.list) playTrackInList(opts.list, station, opts.label || '');
+        else playEntity(station);
+      });
     }
     return tile;
   }
