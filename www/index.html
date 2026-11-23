@@ -47968,7 +47968,7 @@
   // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var NS_KEY = 'amplifyArtistStreaming';
   var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 3;   // build 745: wider search
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 12, NS_MIN_SONGS = 4, NS_FV = 4;   // build 745: wider search
   var nsStore = null, nsPending = {};
   var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
   var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
@@ -48022,7 +48022,8 @@
   // (a real JPEG/PNG, not the thumbnail archive.org draws from the audio); '' when it doesn't.
   function nsUploadedCover(meta, id){
     var imgs = ((meta && meta.files) || []).filter(function(f){
-      if(!f || !f.name || f.private || f.source === 'metadata' && !/cover|front|folder|artwork/i.test(f.name)) return false;
+      if(!f || !f.name || f.private || f.source !== 'original') return false;   // derivative pictures are archive.org's drawn waveforms (one per track)
+      if(/_\d+(\.\w+)?\.png$/i.test(f.name) && f.format === 'PNG') return false;
       if(!/\.(jpe?g|png)$/i.test(f.name) || /thumb|_itemimage|__ia_thumb|waveform|spectrogram/i.test(f.name)) return false;
       if(/item (tile|image)|thumbnail/i.test(f.format || '')) return false;
       var sz = Number(f.size) || 0;
@@ -55115,7 +55116,7 @@
     });
     // The item's own picture, as the album's cover: a JPEG or PNG it has (the largest), or
     // archive.org's picture of the item.
-    var imgs = files.filter(function(f){ return f && f.name && !f.private && /\.(jpe?g|png)$/i.test(f.name) && !/thumb|_itemimage|__ia_thumb/i.test(f.name) && (Number(f.size) || 0) < 8e6; })
+    var imgs = files.filter(function(f){ return f && f.name && !f.private && f.source !== 'derivative' && /\.(jpe?g|png)$/i.test(f.name) && !/thumb|_itemimage|__ia_thumb/i.test(f.name) && (Number(f.size) || 0) < 8e6; })
       .sort(function(a, b){ return (/cover|front|folder/i.test(b.name) ? 1 : 0) - (/cover|front|folder/i.test(a.name) ? 1 : 0) || (Number(b.size) || 0) - (Number(a.size) || 0); });
     if(imgs.length){
       var im = imgs[0];

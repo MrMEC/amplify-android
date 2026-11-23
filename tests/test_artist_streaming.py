@@ -62,6 +62,7 @@ async def route2(r):
         i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
         n = {x[0]: x[5] for x in ALPHA}.get(i, 0)
         m = mp3s(n)
+        if i == 's10': m['files'] += [{'name': 'Wah on B_03.png', 'format': 'PNG', 'size': '19692', 'source': 'derivative'}, {'name': 'Wah on B_03_spectrogram.png', 'format': 'Spectrogram', 'size': '275309', 'source': 'derivative'}]
         if i == 's11': m['files'].append({'name': 'Home Movies Cover.jpg', 'format': 'JPEG', 'size': '90000', 'source': 'original'})
         return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(m))
     if u.netloc == 'archive.org' and u.path.startswith('/download/s11/Home'):
