@@ -58380,6 +58380,8 @@
     if(!item) return;
     var explicit = !!(queueList && queueList.length);
     var ctx = clickedContext(item);
+    // Build 741: a song on a Now Streaming album page queues the whole album, so Next runs on through it.
+    if(explicit && /^ia:/.test(String(item.guid || ''))) return playTrackInList(queueList, item, queueLabel);
     if(isLocalTrack(item)){
       if(explicit) return playTrackInList(queueList, item, queueLabel);
       if(ctx) return playTrackInList(ctx.list, item, ctx.label);

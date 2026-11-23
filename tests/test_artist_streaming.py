@@ -115,7 +115,7 @@ async def run(b, theme, w=327, h=675, tag=''):
       favHidden: document.getElementById('albumFavBtn').hidden, playing: !!(window.currentStation && currentStation.guid) }))()""")
     print(ap)
     check(ap['album'] and ap['name'] == 'Live from the Royal Albert Hall (2024)' and ap['artist'] == 'Alpha', f'{T} album page opens with title and artist {ap}')
-    check(ap['rows'] == 20 and ap['first'] == 'Track 1', f'{T} all 20 songs listed, none started yet {ap["rows"]} {ap["first"]}')
+    check(ap['rows'] == 20 and ap['first'] == '01 Track 1', f'{T} all 20 songs listed, none started yet {ap["rows"]} {ap["first"]}')
     check(ap['meta'] == 'Archive.org \u00b7 2024' and ap['favHidden'], f'{T} meta line, no favourite button {ap["meta"]}')
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-album.png')
     await pg.evaluate("window.scrollTo(0, 600)"); await pg.wait_for_timeout(500)
@@ -124,7 +124,7 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.evaluate("document.querySelectorAll('#stationsGrid .song-row')[2].click()"); await pg.wait_for_timeout(1200)
     q = await pg.evaluate("__t.ev('playQueue ? playQueue.length : 0')")
     cur = await pg.evaluate("__t.ev('currentStation && currentStation.name')")
-    check(q == 20 and cur == 'Track 3', f'{T} tapping a song plays it with the 20-song queue {q} {cur}')
+    check(q == 20 and cur == '03 Track 3', f'{T} tapping a song plays it with the 20-song queue {q} {cur}')
     await pg.evaluate("document.getElementById('detailBackBtn') && document.getElementById('detailBackBtn').click()"); await pg.wait_for_timeout(900)
     check(await pg.evaluate("document.body.classList.contains('artist-open')"), f'{T} back returns to the artist page')
 
