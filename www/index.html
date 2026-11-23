@@ -9283,6 +9283,9 @@
                   <button type="button" class="np-menu-item" id="artistRadioArtBtn" role="menuitem" style="display:none;">
                     <i class="fa-solid fa-pen"></i><span>Edit radio cover</span>
                   </button>
+                  <button type="button" class="np-menu-item" id="artistAkaBtn" role="menuitem">
+                    <i class="fa-solid fa-user-group"></i><span>Also known as</span>
+                  </button>
                   <button type="button" class="np-menu-item" id="artistInfoFixBtn" role="menuitem">
                     <i class="fa-solid fa-magnifying-glass"></i><span>Fix artist info</span>
                   </button>
@@ -10887,6 +10890,29 @@
 </div>
 
 <!-- Build 502 (Mark): add, edit and remove an artist's genres by hand; also renames a whole genre. -->
+<!-- Build 749 (Mark): other names an artist goes by, added by hand. -->
+<div class="settings-overlay" id="akaOverlay">
+  <div class="settings-panel" id="akaPanel" role="dialog" aria-labelledby="akaTitle">
+    <div class="settings-header">
+      <h2 id="akaTitle">Also known as</h2>
+      <button class="settings-close" id="akaCloseBtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="art-url-body">
+      <p class="artist-info-lede" id="akaLede"></p>
+      <div id="akaRows"></div>
+      <div class="art-url-input-row" id="akaAddRow">
+        <input type="text" class="art-url-input" id="akaAddInput" placeholder="Add a name" enterkeyhint="done" autocomplete="off" maxlength="60">
+        <button type="button" class="art-url-search-btn" id="akaAddBtn">Add</button>
+      </div>
+      <div class="genre-edit-note" id="akaNote"></div>
+    </div>
+    <div class="art-url-actions">
+      <div class="art-url-actions-left"></div>
+      <button type="button" class="art-url-search-btn" id="akaSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
 <div class="settings-overlay" id="genreEditOverlay">
   <div class="settings-panel" id="genreEditPanel" role="dialog" aria-labelledby="genreEditTitle">
     <div class="settings-header">
@@ -37036,6 +37062,61 @@
     if(ev.key === 'Enter' && genreEditState && genreEditState.mode === 'rename'){ ev.preventDefault(); saveGenreRename(); }
   });
 
+  // ---------- Build 749 (Mark): "Also known as" ----------
+  var akaOverlay = document.getElementById('akaOverlay'), akaEntry = null;
+  function akaNote(msg){ document.getElementById('akaNote').textContent = msg || ''; }
+  function akaAddRow(value){
+    var rows = document.getElementById('akaRows'), row = document.createElement('div');
+    row.className = 'genre-edit-row';
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.className = 'art-url-input genre-edit-input aka-input'; inp.value = value; inp.maxLength = 60;
+    inp.setAttribute('aria-label', 'Name'); inp.autocomplete = 'off';
+    row.appendChild(inp);
+    var x = document.createElement('button');
+    x.type = 'button'; x.className = 'genre-edit-x'; x.setAttribute('aria-label', 'Remove ' + value);
+    x.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+    x.addEventListener('click', function(){ row.remove(); akaNote(''); });
+    row.appendChild(x);
+    rows.appendChild(row);
+  }
+  function akaValues(){
+    return Array.prototype.map.call(document.querySelectorAll('#akaRows .aka-input'), function(i){ return i.value; });
+  }
+  function openAkaDialog(entry){
+    akaEntry = entry;
+    document.getElementById('akaRows').innerHTML = '';
+    document.getElementById('akaAddInput').value = ''; akaNote('');
+    document.getElementById('akaLede').textContent = 'Other names ' + entry.name + ' goes by, such as a band name. Songs, albums, videos and archive.org results under these names show on this page.';
+    artistAliasesFor(entry.key).forEach(akaAddRow);
+    akaOverlay.classList.add('open');
+  }
+  function closeAkaDialog(){ akaOverlay.classList.remove('open'); akaEntry = null; }
+  function akaAddFromInput(){
+    var inp = document.getElementById('akaAddInput'), v = inp.value.replace(/\s+/g, ' ').trim();
+    if(!v) return;
+    var k = artistMatchKey(v);
+    if(artistMatchKeyUncached(v) === akaEntry.key){ akaNote('That is this artist’s own name.'); return; }
+    if(akaValues().length >= ARTIST_ALIAS_MAX){ akaNote('Up to ' + ARTIST_ALIAS_MAX + ' other names.'); return; }
+    if(akaValues().some(function(x){ return artistMatchKeyUncached(x) === artistMatchKeyUncached(v); })){ akaNote('Already added.'); return; }
+    var owner = aliasToMain[artistMatchKeyUncached(v)];
+    if(owner && owner !== akaEntry.key){ akaNote('That name is already used by another artist.'); return; }
+    akaAddRow(v); inp.value = ''; akaNote('');
+  }
+  function akaSave(){
+    var entry = akaEntry, pending = document.getElementById('akaAddInput').value.trim();
+    var vals = akaValues(); if(pending) vals.push(pending);
+    closeAkaDialog();
+    setArtistAliases(entry, vals);
+    // The page is drawn again: the library rows merge at once, the online rows search for every name.
+    if(activeArtistKey === entry.key && !activeAlbumKey) renderArtistPage(entry.key);
+    try{ if(activeLibrarySection === 'artists') renderLibraryList(); }catch(err){}
+  }
+  document.getElementById('akaCloseBtn').addEventListener('click', closeAkaDialog);
+  akaOverlay.addEventListener('click', function(ev){ if(ev.target === akaOverlay) closeAkaDialog(); });
+  document.getElementById('akaAddBtn').addEventListener('click', akaAddFromInput);
+  document.getElementById('akaAddInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter'){ ev.preventDefault(); akaAddFromInput(); } });
+  document.getElementById('akaSaveBtn').addEventListener('click', function(){ if(akaEntry) akaSave(); });
+
   // ---------- Build 502: Genres sorted A to Z or by hand ----------
   var GENRE_SORT_KEY = 'radioPlayerGenreSort';
   var genreSort = (function(){ try{ return localStorage.getItem(GENRE_SORT_KEY) === 'az' ? 'az' : 'manual'; }catch(e){ return 'manual'; } })();
@@ -44876,14 +44957,57 @@
   // "AC/DC" and "AC/DC - HITS" both reduce to "acdc", "The Beatles" and "Beatles" to
   // "beatles".
   var artistKeyMemo = new Map();
+  // Build 749 (Mark): "Also known as". Other names an artist goes by ("Prince & the Revolution" for
+  // Prince) are added by hand on the artist's page; each reads as that artist wherever the app
+  // matches names (the Library's artists and albums, the artist stations, the music-video files).
+  // { mainKey: { name, aliases: [names] } }; the user's own setting, so it is kept in backups.
+  var ARTIST_ALIAS_KEY = 'amplifyArtistAliases', ARTIST_ALIAS_MAX = 4;
+  var artistAliasStore = null, aliasToMain = Object.create(null);
+  function artistAliasMap(){
+    if(!artistAliasStore){
+      try{ var v = JSON.parse(localStorage.getItem(ARTIST_ALIAS_KEY) || '{}'); artistAliasStore = v && typeof v === 'object' ? v : {}; }catch(e){ artistAliasStore = {}; }
+      rebuildAliasIndex();
+    }
+    return artistAliasStore;
+  }
+  function rebuildAliasIndex(){
+    aliasToMain = Object.create(null);
+    Object.keys(artistAliasStore).forEach(function(mk){
+      ((artistAliasStore[mk] && artistAliasStore[mk].aliases) || []).forEach(function(a){
+        var ak = artistMatchKeyUncached(a);
+        if(ak && ak !== mk && !aliasToMain[ak]) aliasToMain[ak] = mk;
+      });
+    });
+  }
+  function artistAliasesFor(key){ var r = artistAliasMap()[key]; return r && r.aliases ? r.aliases.slice() : []; }
+  function artistAliasMainKey(key){ artistAliasMap(); return aliasToMain[key] || key; }
+  function aliasSigFor(key){ return artistAliasesFor(key).map(artistMatchKeyUncached).join('|'); }
+  function setArtistAliases(entry, list){
+    var m = artistAliasMap(), mainKey = entry.key, seen = {}, out = [];
+    (list || []).forEach(function(n){
+      n = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      var k = artistMatchKeyUncached(n);
+      if(!n || !k || k === mainKey || seen[k]) return;
+      seen[k] = 1; out.push(n);
+    });
+    out = out.slice(0, ARTIST_ALIAS_MAX);
+    if(out.length) m[mainKey] = { name: entry.name, aliases: out }; else delete m[mainKey];
+    try{ localStorage.setItem(ARTIST_ALIAS_KEY, JSON.stringify(m)); }catch(e){}
+    rebuildAliasIndex();
+    // Everything built from artist names is rebuilt.
+    compilationVersion++; artistIndexCache = null; artistBaseCache = null; artistIndexBurst = null;
+    try{ albumIndexCache = null; }catch(e){}
+  }
   function artistMatchKey(name){
     var raw = String(name || '');
     var hit = artistKeyMemo.get(raw);
-    if(hit !== undefined) return hit;
-    var out = artistMatchKeyUncached(raw);
-    if(artistKeyMemo.size > 50000) artistKeyMemo.clear();
-    artistKeyMemo.set(raw, out);
-    return out;
+    if(hit === undefined){
+      hit = artistMatchKeyUncached(raw);
+      if(artistKeyMemo.size > 50000) artistKeyMemo.clear();
+      artistKeyMemo.set(raw, hit);
+    }
+    if(artistAliasStore === null) artistAliasMap();
+    return aliasToMain[hit] || hit;
   }
   function artistMatchKeyUncached(name){
     var s = String(name || '');
@@ -45079,7 +45203,8 @@
   function buildArtistIndexBaseFresh(){
     var map = {};
     function ensure(key, name){
-      if(!map[key]) map[key] = { key: key, name: name, tracks: [], stations: [] };
+      var ar = artistAliasMap()[key];
+      if(!map[key]) map[key] = { key: key, name: ar && ar.name ? ar.name : name, tracks: [], stations: [] };
       return map[key];
     }
     libraryTracks.forEach(function(t){
@@ -47224,6 +47349,7 @@
   }
   function openArtistPageNow(key){
     // Captured before enterLibraryChrome() resets the active view out from under it.
+    key = artistAliasMainKey(key);   // a saved link to one of an artist's other names opens the artist
     pushView();
     enterLibraryChrome();
     activeLibrarySection = 'artists';
@@ -47257,6 +47383,7 @@
   }
 
   function renderArtistPage(key){
+    key = artistAliasMainKey(key);
     var entry = findArtistEntry(key);
     resetStationsGrid();
     if(!entry){
@@ -47567,6 +47694,17 @@
       })['catch'](function(){ return null; });
     });
   }
+  // The artist's own channel(s), and those of their other names, together.
+  function lookUpAllChannels(entry){
+    var first = lookUpYouTubeChannels(entry), al = artistAliasesFor(entry.key);
+    if(!al.length) return first;
+    return Promise.all([first].concat(al.map(function(a){ return lookUpYouTubeChannels({ key: '', name: a }); }))).then(function(lists){
+      if(lists.every(function(l){ return l === null; })) return null;
+      var seen = {}, out = [];
+      lists.forEach(function(l){ (l || []).forEach(function(c){ if(!seen[c]){ seen[c] = 1; out.push(c); } }); });
+      return out;
+    });
+  }
   function ytText(el, tag){
     var n = el.getElementsByTagNameNS('*', tag)[0] || el.getElementsByTagName(tag)[0];
     return n ? (n.textContent || '').trim() : '';
@@ -47618,6 +47756,7 @@
     var mv = all.filter(function(v){ return looksLikeMusicVideo(v.title); });
     return { videos: (mv.length ? mv : all).slice(0, YT_MAX_VIDEOS), mv: !!mv.length };
   }
+  function ytFreshFor(rec, k){ return ytFresh(rec) && (rec.an || '') === aliasSigFor(k); }
   function ytFresh(rec){ return !!rec && rec.fv === YT_FV && Date.now() - (rec.ts || 0) < (rec.channels && rec.channels.length ? YT_TTL_MS : YT_MISS_TTL_MS); }
   // Resolves to the stored record { channels, chTs, ts, videos, mv }, or null (nothing known).
   // Build 289 (Mark: videos turning up for "Ne-Yo feat. Peedi Crakk"): a song's combined credit
@@ -47637,16 +47776,16 @@
       }
       return Promise.resolve(ytStore[k]);
     }
-    if(ytFresh(rec)) return Promise.resolve(rec);
+    if(ytFreshFor(rec, k)) return Promise.resolve(rec);
     if(ytPending[k]) return ytPending[k];
     var now = Date.now();
-    var knownCh = rec && rec.channels && rec.channels.length && now - (rec.chTs || 0) < YT_CH_TTL_MS;
+    var knownCh = rec && rec.channels && rec.channels.length && now - (rec.chTs || 0) < YT_CH_TTL_MS && (rec.an || '') === aliasSigFor(k);
     var p = (knownCh ? Promise.resolve(rec.channels)
-      : Promise.resolve(ensureArtistMeta(entry))['catch'](function(){}).then(function(){ return lookUpYouTubeChannels(entry); }))
+      : Promise.resolve(ensureArtistMeta(entry))['catch'](function(){}).then(function(){ return lookUpAllChannels(entry); }))
       .then(function(chs){
         if(chs === null) return rec || null;   // couldn't reach Wikidata: keep what we had
         if(!chs.length){
-          ytStore[k] = { channels: [], chTs: now, ts: now, videos: [], mv: false, fv: YT_FV };
+          ytStore[k] = { channels: [], chTs: now, ts: now, videos: [], mv: false, fv: YT_FV, an: aliasSigFor(k) };
           ytSave();
           return ytStore[k];
         }
@@ -47654,7 +47793,7 @@
           if(lists.every(function(l){ return l === null; })) return rec || null;   // YouTube unreachable
           var pick = pickArtistVideos(lists);
           var sameCh = rec && rec.channels && rec.channels.join() === chs.join();
-          ytStore[k] = { channels: chs, chTs: (knownCh || sameCh) ? (rec.chTs || now) : now, ts: now, videos: pick.videos, mv: pick.mv, fv: YT_FV };
+          ytStore[k] = { channels: chs, chTs: (knownCh || sameCh) ? (rec.chTs || now) : now, ts: now, videos: pick.videos, mv: pick.mv, fv: YT_FV, an: aliasSigFor(k) };
           ytSave();
           return ytStore[k];
         });
@@ -47804,7 +47943,7 @@
     }
     var rec = ytStore[entry.key];
     var have = rec && rec.videos && rec.videos.length;
-    if(ytFresh(rec)){ paintArtistYouTube(entry, rec, false); return; }
+    if(ytFreshFor(rec, entry.key)){ paintArtistYouTube(entry, rec, false); return; }
     paintArtistYouTube(entry, rec, !have);
     var shownIds = have ? rec.videos.map(function(v){ return v.id; }).join() : '';
     loadArtistVideos(entry).then(function(r){
@@ -47837,7 +47976,7 @@
     }
     lsPut(AA_KEY, m);
   }
-  function aaFresh(rec){ return !!rec && rec.fv === AA_FV && Date.now() - (rec.ts || 0) < (rec.items && rec.items.length ? AA_TTL_MS : AA_MISS_TTL_MS); }
+  function aaFresh(rec, k){ return !!rec && (rec.an || '') === aliasSigFor(k) && rec.fv === AA_FV && Date.now() - (rec.ts || 0) < (rec.items && rec.items.length ? AA_TTL_MS : AA_MISS_TTL_MS); }
   function aaNorm(s){
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[\u2010-\u2015]/g, '-').replace(/&/g, ' and ').replace(/[^a-z0-9\- ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -47876,24 +48015,34 @@
       return out;
     });
   }
+  // The names an artist's online rows search for: the page's own name and the "Also known as" names.
+  function artistOnlineNames(entry){
+    var seen = {}, out = [];
+    [entry.name].concat(artistAliasesFor(entry.key)).forEach(function(n){
+      var c = sanitizeArtistName(n).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim(), k = aaNorm(c);
+      if(c && !seen[k]){ seen[k] = 1; out.push(c); }
+    });
+    return out.slice(0, 1 + ARTIST_ALIAS_MAX);
+  }
   var AA_MUSIC_WORDS = 'title:(official OR "music video" OR live OR concert OR unplugged OR mtv OR video OR performance OR session)';
   function loadArtistArchive(entry){
     var k = entry.key, rec = aaMap()[k];
-    if(aaFresh(rec)) return Promise.resolve(rec);
+    if(aaFresh(rec, k)) return Promise.resolve(rec);
     if(aaPending[k]) return aaPending[k];
-    var name = sanitizeArtistName(entry.name).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    var names = artistOnlineNames(entry), name = names[0];
     if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
-    var vm = 'mediatype:movies';
-    var p = archiveMergedDocs([
-      { q: 'creator:"' + name + '" AND ' + vm, pages: [1, 2] },
-      { q: 'title:"' + name + '" AND ' + AA_MUSIC_WORDS + ' AND ' + vm, pages: [1, 2] }
-    ], archiveDocs).then(function(all){
-      var docs = all.filter(function(x){ return aaMatches(name, x); });
+    var vm = 'mediatype:movies', searches = [];
+    names.forEach(function(n){
+      searches.push({ q: 'creator:"' + n + '" AND ' + vm, pages: [1, 2] });
+      searches.push({ q: 'title:"' + n + '" AND ' + AA_MUSIC_WORDS + ' AND ' + vm, pages: [1, 2] });
+    });
+    var p = archiveMergedDocs(searches, archiveDocs).then(function(all){
+      var docs = all.filter(function(x){ return names.some(function(n){ return aaMatches(n, x); }); });
       docs.sort(function(a, b){ return b.downloads - a.downloads; });
       docs = docs.slice(0, 40);
       return archiveOnlyPlayable(docs).then(function(items){
         items = items.slice(0, AA_MAX_ITEMS).map(function(x){ x.live = AA_LIVE_RE.test(x.title); return x; });
-        var r = { ts: Date.now(), fv: AA_FV, items: items };
+        var r = { ts: Date.now(), fv: AA_FV, an: aliasSigFor(k), items: items };
         aaMap()[k] = r; aaSave();
         return r;
       });
@@ -47949,7 +48098,7 @@
     var rec = aaMap()[entry.key];
     var have = rec && rec.items && rec.items.length;
     if(have) paintArtistArchive(entry, rec);          // what's kept shows at once, even when stale
-    if(aaFresh(rec)) return;
+    if(aaFresh(rec, entry.key)) return;
     var shown = have ? rec.items.map(function(x){ return x.id; }).join() : '';
     loadArtistArchive(entry).then(function(r){
       if(activeArtistKey !== entry.key || activeAlbumKey || !sourceOn('archive')) return;
@@ -47984,7 +48133,7 @@
     }
     lsPut(NS_KEY, m);
   }
-  function nsFresh(rec){ return !!rec && rec.fv === NS_FV && Date.now() - (rec.ts || 0) < (rec.items && rec.items.length ? NS_TTL_MS : NS_MISS_TTL_MS); }
+  function nsFresh(rec, k){ return !!rec && (rec.an || '') === aliasSigFor(k) && rec.fv === NS_FV && Date.now() - (rec.ts || 0) < (rec.items && rec.items.length ? NS_TTL_MS : NS_MISS_TTL_MS); }
   function nsMatches(name, doc){
     var title = String(doc.title || '');
     if(NS_BAD_RE.test(title) || AA_BAD_RE.test(title)) return false;
@@ -48136,17 +48285,19 @@
   }
   function loadArtistStreaming(entry){
     var k = entry.key, rec = nsMap()[k];
-    if(nsFresh(rec)) return Promise.resolve(rec);
+    if(nsFresh(rec, k)) return Promise.resolve(rec);
     if(nsPending[k]) return nsPending[k];
-    var name = sanitizeArtistName(entry.name).replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    var names = artistOnlineNames(entry), name = names[0];
     if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
     var am = 'mediatype:(audio OR etree)';
     var noBooks = 'NOT collection:(librivoxaudio OR audio_bookspoetry OR audio_podcast OR podcasts OR audio_religion OR radioprograms OR oldtimeradio)';
-    var p = archiveMergedDocs([
-      { url: function(pg){ return nsQueryUrl('creator:"' + name + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] },
-      { url: function(pg){ return nsQueryUrl('title:"' + name + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] }
-    ], nsDocs).then(function(all){
-      var docs = all.filter(function(x){ return nsMatches(name, x); });
+    var nsSearches = [];
+    names.forEach(function(n){
+      nsSearches.push({ url: function(pg){ return nsQueryUrl('creator:"' + n + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] });
+      nsSearches.push({ url: function(pg){ return nsQueryUrl('title:"' + n + '" AND ' + am + ' AND ' + noBooks, pg); }, pages: [1, 2] });
+    });
+    var p = archiveMergedDocs(nsSearches, nsDocs).then(function(all){
+      var docs = all.filter(function(x){ return names.some(function(n){ return nsMatches(n, x); }); });
       docs.sort(function(a, b){ return b.downloads - a.downloads; });
       docs = docs.slice(0, 30);
       return nsCountSongs(docs).then(function(found){
@@ -48159,7 +48310,7 @@
           seen[dk] = items.length; items.push(x);
         });
         items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
-        var r = { ts: Date.now(), fv: NS_FV, items: items };
+        var r = { ts: Date.now(), fv: NS_FV, an: aliasSigFor(k), items: items };
         nsMap()[k] = r; nsSave();
         return r;
       });
@@ -48216,7 +48367,7 @@
     var rec = nsMap()[entry.key];
     var have = rec && rec.items && rec.items.length;
     if(have) paintArtistStreaming(entry, rec);          // what's kept shows at once, even when stale
-    if(nsFresh(rec)) return;
+    if(nsFresh(rec, entry.key)) return;
     var shown = have ? rec.items.map(function(x){ return x.id; }).join() : '';
     loadArtistStreaming(entry).then(function(r){
       if(activeArtistKey !== entry.key || activeAlbumKey || !sourceOn('archive')) return;
@@ -48934,6 +49085,10 @@
     artistInfoFixBtn.onclick = function(){
       closeArtistMenu();
       openArtistInfoDialog(entry);
+    };
+    document.getElementById('artistAkaBtn').onclick = function(){
+      closeArtistMenu();
+      openAkaDialog(entry);
     };
 
     // The Radio's own cover (build 150): only while they have one.
