@@ -997,33 +997,15 @@
   body.cfp-ok .tile-grid > .sec-filter.cfp-nobtn{ padding-right:0; }
   .cfp-solo{ display:none; }
   body.cfp-ok .tile-grid > .cfp-solo{ display:flex; grid-column:1/-1; justify-content:flex-end; margin:2px 0 6px; }
-  body.cfp-ok .cfp-solo .sf-cfbtn, body.cfp-ok .cfp-solo .zen-tut-btn{
+  body.cfp-ok .cfp-solo .sf-cfbtn{
     display:flex; align-items:center; justify-content:center; width:46px; height:46px; padding:0; box-sizing:border-box;
     border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text-dim); cursor:pointer; }
-  /* Build 727 (Mark): Zen's tutorial button, left of Cover Flow (same size, border and colour). */
-  body.cfp-ok .cfp-solo .zen-tut-btn{ margin-right:8px; }
-  .zen-tut-btn svg{ width:26px; height:26px; display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  /* The Zen walkthrough's little pictures (inside the Tour card). */
-  .zt-demo{ margin:-2px 0 16px; padding:12px; border-radius:12px; background:var(--panel-2); border:1px solid var(--border); }
-  .zt-demo svg{ fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  .zt-chips{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
-  .zt-chip{ display:inline-flex; align-items:center; gap:6px; padding:8px 12px 8px 10px; border-radius:999px; border:1px solid var(--border);
-    background:var(--panel); color:var(--text-dim); font-size:13.5px; font-weight:700; white-space:nowrap; }
-  .zt-chip svg{ width:18px; height:18px; flex:none; }
-  .zt-chip.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
-  .zt-sliders{ display:flex; flex-direction:column; gap:12px; }
-  .zt-slider{ display:flex; align-items:center; gap:12px; color:var(--text); }
-  .zt-slider svg{ width:22px; height:22px; flex:none; }
-  .zt-track{ position:relative; flex:1; height:6px; border-radius:3px; background:var(--border); }
-  .zt-track i{ position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--accent); }
-  .zt-track i::after{ content:''; position:absolute; right:-9px; top:50%; width:18px; height:18px; margin-top:-9px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--panel-2); }
-  .zt-save{ display:flex; align-items:center; justify-content:center; gap:14px; }
-  .zt-new{ display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; }
-  .zt-new b{ font-size:12.5px; font-weight:700; color:var(--text); white-space:nowrap; }
-  .zt-new-art{ width:64px; height:64px; border-radius:12px; display:flex; align-items:center; justify-content:center; border:1.5px dashed var(--text-dim); color:var(--text-dim); }
-  .zt-new-art svg{ width:26px; height:26px; }
-  .zt-new-art.zt-mine{ border:0; background:linear-gradient(160deg,#1d3b5a,#0d1b2e 60%,#2d4a3a); }
-  .zt-arrow{ width:22px; height:22px; flex:none; color:var(--text-dim); margin-bottom:22px; }
+  /* Build 727 (Mark): Zen's Create custom mix button, left of Cover Flow (same height, border and radius). */
+  body.cfp-ok .cfp-solo .zen-create-btn{
+    display:flex; align-items:center; justify-content:center; gap:8px; height:46px; padding:0 14px; margin-right:8px; box-sizing:border-box;
+    border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer;
+    font:inherit; font-size:14px; font-weight:600; white-space:nowrap; }
+  .zen-create-btn svg{ width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; display:block; }
   /* The page's tiles, copied into the covers. */
   .cf-face > .cf-clone, .cf-refl-img > .cf-clone{
     position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; margin:0 !important; border-radius:0 !important;
@@ -7981,34 +7963,44 @@
   .zen-pre-new .zen-pre-art{ background:rgba(255,255,255,.08); border-style:dashed; color:rgba(255,255,255,.85); }
   .zen-pre-new .zen-svg{ width:22px; height:22px; }
   .zen-mixer{ position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top, 0px) + 92px); z-index:4; display:flex; visibility:hidden; transform:translateY(100%); transition:transform .38s cubic-bezier(.22,.8,.24,1), visibility 0s linear .38s; flex-direction:column; overflow:hidden; border-radius:22px 22px 0 0; background:color-mix(in srgb, var(--np-shade, #0a0f1c) 86%, #000); box-shadow:0 -8px 30px rgba(0,0,0,.4); }
-  .zen-mixer-head{ flex:none; display:flex; align-items:center; gap:8px; padding:10px 8px 4px 20px; }
-  .zen-mixer-ttl{ flex:1 1 auto; min-width:0; font-size:16px; font-weight:700; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .zen-mixer-top{ flex:none; padding:0 18px; }
+  .zen-mixer-head{ flex:none; display:flex; align-items:flex-start; gap:8px; padding:16px 12px 0 20px; }
+  .zen-mixer-ttlbox{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; }
+  .zen-mixer-sub{ margin-top:2px; font-size:13px; line-height:18px; font-weight:500; color:rgba(255,255,255,.66); }
+  .zen-mixer-ttl{ min-width:0; font-size:20px; line-height:26px; font-weight:700; letter-spacing:-.01em; color:#fff; white-space:nowrap; }
+  .zen-mixer-top{ flex:none; padding:0 16px; }
   .zen-mix-acts{ display:flex; gap:10px; margin:6px 0 10px; }
   .zen-mix-acts .zen-btn{ flex:1; }
-  .zen-mixer-body{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 18px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+  .zen-mixer-body{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .zen-scrim{ position:absolute; inset:0; z-index:3; background:rgba(0,0,0,.5); opacity:0; visibility:hidden; transition:opacity .38s ease, visibility 0s linear .38s; }
   .zen-screen.mixer-open .zen-scrim{ opacity:1; visibility:visible; transition:opacity .38s ease, visibility 0s; }
   .zen-mixer.dragging, .zen-sheet.dragging{ transition:none !important; }
   .zen-screen.mixer-open .zen-mixer{ visibility:visible; transform:none; transition:transform .38s cubic-bezier(.22,.8,.24,1), visibility 0s; }
   .zen-mix-name{ margin:2px 0 14px; font-size:14px; font-weight:500; line-height:1.3; color:rgba(255,255,255,.8); overflow-wrap:normal; word-break:normal; }
-  .zen-sliders{ display:flex; flex-direction:column; gap:4px; margin-bottom:14px; }
-  .zen-slider{ display:flex; align-items:center; gap:14px; }
-  .zen-slider-ic{ flex:none; width:26px; display:flex; justify-content:center; color:#fff; }
-  .zen-slider-ic .zen-svg{ width:22px; height:22px; stroke-width:1.5; }
+  .zen-tray-empty{ margin:14px 0 0; height:56px; box-sizing:border-box; border:1.5px dashed rgba(255,255,255,.26); border-radius:14px; display:flex; align-items:center; justify-content:center; gap:8px; color:rgba(255,255,255,.68); font-size:13px; font-weight:500; }
+  .zen-tray-empty .zen-svg{ width:18px; height:18px; flex:none; }
+  .zen-sliders{ display:flex; flex-direction:column; gap:0; margin:12px 0 0; padding:4px 14px; border-radius:16px; background:rgba(255,255,255,.07); }
+  .zen-slider{ display:flex; align-items:center; gap:10px; height:44px; }
+  .zen-slider-nm{ flex:none; width:96px; font-size:12.5px; font-weight:600; color:#fff; white-space:nowrap; }
+  .zen-slider-ic{ flex:none; width:22px; display:flex; justify-content:center; color:#fff; }
+  .zen-slider-ic .zen-svg{ width:20px; height:20px; stroke-width:1.6; }
   .zen-slider input{ flex:1 1 auto; min-width:0; -webkit-appearance:none; appearance:none; height:30px; background:none; margin:0; }
   .zen-slider input::-webkit-slider-runnable-track{ height:3px; border-radius:2px; background:linear-gradient(to right, #fff 0, #fff var(--v, 50%), rgba(255,255,255,.28) var(--v, 50%)); }
   .zen-slider input::-webkit-slider-thumb{ -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:#fff; margin-top:-8.5px; box-shadow:0 2px 6px rgba(0,0,0,.45); }
-  .zen-tabs{ display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin:0 -18px 10px; padding:0 18px; }
+  .zen-tabs{ display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:14px -16px 6px; padding:0 16px; }
   .zen-tabs::-webkit-scrollbar{ display:none; }
   .zen-tabs-wrap{ flex-wrap:wrap; margin:14px 0; padding:0; }
-  .zen-tab{ flex:none; height:32px; padding:0 14px; border:0; border-radius:16px; background:none; font-size:14px; font-weight:600; color:rgba(255,255,255,.55); }
+  .zen-tab{ flex:none; height:34px; padding:0 14px; border:0; border-radius:17px; background:rgba(255,255,255,.09); font-size:13.5px; font-weight:600; color:rgba(255,255,255,.82); }
   .zen-tab.on{ background:var(--np-vivid, var(--za)); color:var(--np-on-vivid, #1a1205); }
-  .zen-grid{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px 6px; }
-  .zen-snd{ border:0; background:none; padding:4px 0 2px; display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
-  .zen-snd-ic{ width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.92); }
-  .zen-snd-ic .zen-svg{ width:24px; height:24px; stroke-width:1.4; }
-  .zen-snd.on .zen-snd-ic{ background:var(--np-vivid, var(--zt)); color:var(--np-on-vivid, #fff); }
+  .zen-mix-cat{ margin:16px 0 8px; font-size:11.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:rgba(255,255,255,.62); }
+  .zen-grid{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .zen-snd{ position:relative; height:68px; box-sizing:border-box; padding:10px 12px; border-radius:14px; border:1.5px solid transparent; background:rgba(255,255,255,.07); display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; text-align:left; min-width:0; font:inherit; color:#fff; cursor:pointer; }
+  .zen-snd-ic{ display:flex; color:rgba(255,255,255,.88); }
+  .zen-snd-ic .zen-svg{ width:22px; height:22px; stroke-width:1.6; }
+  .zen-snd.on{ background:color-mix(in srgb, var(--np-vivid, #6f7df5) 30%, transparent); border-color:var(--np-vivid, #8c98ff); }
+  .zen-snd.on .zen-snd-ic{ color:#fff; }
+  .zen-snd-chk{ display:none; position:absolute; top:9px; right:9px; width:18px; height:18px; border-radius:50%; background:var(--np-vivid, #8c98ff); color:var(--np-on-vivid, #0b1030); align-items:center; justify-content:center; }
+  .zen-snd.on .zen-snd-chk{ display:flex; }
+  .zen-snd-chk svg{ width:12px; height:12px; }
   body.zen-open .mobile-nav-btn.active, body.zen-open.np-open .mobile-nav-btn.active{ color:var(--text-dim) !important; }
   /* Top-right: cast + profile picture, like Now Playing */
   .zen-top-r{ position:absolute; z-index:6; right:12px; top:calc(env(safe-area-inset-top, 0px) + 14px); display:flex; align-items:center; gap:6px; }
@@ -8025,8 +8017,8 @@
     background:color-mix(in srgb, var(--accent) 28%, var(--panel-2)); box-shadow:0 1px 4px rgba(0,0,0,.35); }
   .zen-avatar .za-in img{ width:100%; height:100%; object-fit:cover; display:block; }
   .zen-avatar .za-in svg{ width:58%; height:58%; }
-  .zen-snd-nm{ font-size:12px; line-height:1.25; text-align:center; color:#fff; overflow-wrap:normal; word-break:normal; hyphens:none; }
-  .zen-snd-add .zen-snd-ic{ border:1.5px dashed rgba(255,255,255,.5); }
+  .zen-snd-nm{ font-size:13px; line-height:1.25; font-weight:600; text-align:left; color:#fff; white-space:nowrap; max-width:100%; overflow-wrap:normal; word-break:normal; hyphens:none; }
+  .zen-snd-add{ width:100%; margin-top:14px; height:56px; flex-direction:row; align-items:center; justify-content:center; gap:10px; border:1.5px dashed rgba(255,255,255,.3); background:none; }
   /* sheets over the screen */
   .zen-sheet-ov{ position:absolute; inset:0; z-index:6; display:flex; visibility:hidden; opacity:0; align-items:flex-end; background:rgba(0,0,0,.55); transition:opacity .3s ease, visibility 0s linear .38s; }
   .zen-sheet-ov.open{ visibility:visible; opacity:1; transition:opacity .3s ease, visibility 0s; }
@@ -24459,14 +24451,13 @@
         solo.appendChild(cfpMakeBtn());
         g.insertBefore(solo, tabs.nextSibling);
       }
-      // Build 727 (Mark): on Zen, a tutorial button sits to the left of Cover Flow and opens the 3-step "make a mix" walkthrough.
-      if(tab === 'zen' && !solo.querySelector('.zen-tut-btn')){
-        var tb2 = document.createElement('button');
-        tb2.type = 'button'; tb2.className = 'zen-tut-btn'; tb2.title = 'How to make a Zen mix';
-        tb2.setAttribute('aria-label', 'How to make a Zen mix');
-        tb2.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></svg>';
-        tb2.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ window.__amplifyTour.zen(); }catch(err){} });
-        solo.insertBefore(tb2, solo.firstChild);
+      // Build 727 (Mark): on Zen, a "Create custom mix" button sits to the left of Cover Flow and opens the new mixer on an empty mix.
+      if(tab === 'zen' && !solo.querySelector('.zen-create-btn')){
+        var cb = document.createElement('button');
+        cb.type = 'button'; cb.className = 'zen-create-btn';
+        cb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>Create custom mix</span>';
+        cb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ window.__zenCreateMix(); }catch(err){ try{ noteAppError(err); }catch(e2){} } });
+        solo.insertBefore(cb, solo.firstChild);
       }
       return solo.querySelector('.sf-cfbtn');
     };
@@ -38649,7 +38640,7 @@
       + '<button type="button" class="zen-side" id="zenMore" aria-label="Menu">' + zenSvg('more') + '</button></div>'
       + '<div class="zen-next' + (zenState.nextClosed ? ' closed' : '') + '" id="zenNext"><button type="button" class="zen-next-label" id="zenNextHead" aria-expanded="' + (zenState.nextClosed ? 'false' : 'true') + '"><span>Zen Mixes</span>' + zenSvg('down') + '</button><div class="zen-presets" id="zenPresets"></div></div></div>'
       + '<div class="zen-scrim" id="zenScrim"></div>'
-      + '<div class="zen-mixer" id="zenMixer"><div class="zen-mixer-head"><span class="zen-mixer-ttl" id="zenMixTtl">Mix</span>'
+      + '<div class="zen-mixer" id="zenMixer"><div class="zen-mixer-head"><div class="zen-mixer-ttlbox"><span class="zen-mixer-ttl" id="zenMixTtl">Mix</span><span class="zen-mixer-sub" id="zenMixSub"></span></div>'
       + '<button type="button" class="zen-side" id="zenMixClose" aria-label="Close mix">' + zenSvg('down') + '</button></div><div class="zen-mixer-top" id="zenMixTop"></div><div class="zen-mixer-body" id="zenMixBody"></div></div>'
       + '<div class="zen-sheet-ov" id="zenSheetOv"><div class="zen-sheet" id="zenSheet"></div></div>';
     document.body.appendChild(zenEl);
@@ -38748,6 +38739,18 @@
   document.addEventListener('click', function(e){
     if(zenOpen && e.target.closest && e.target.closest('.mobile-nav-btn')) zenClose();
   }, true);
+  // Build 727 (Mark): Library > Zen's "Create custom mix" button. A fresh, empty custom mix with the mixer already open.
+  window.__zenCreateMix = function(){
+    zenBuild();
+    if(zenPlaying) zenPause();
+    Object.keys(zenVoices).forEach(function(id){ zenStopVoice(id, true); });
+    zenMix = []; zenCur = null; zenDirty = true; zenTab = 'All'; zenRemember();
+    zenOpen = true; zenMixOpen = true;
+    void zenEl.offsetHeight;
+    zenEl.classList.add('open');
+    zenSyncUi(true);
+    document.body.classList.add('zen-open');
+  };
   function zenOpenScreen(pid, autoplay){
     zenBuild();
     if(pid) zenSelect(pid, autoplay);
@@ -38903,14 +38906,22 @@
   function zenMixBodyRender(){
     var body = zenEl.querySelector('#zenMixBody'), mx = zenEl.querySelector('#zenMixer'), topEl = zenEl.querySelector('#zenMixTop');
     var top = body.scrollTop, tabsX = (topEl.querySelector('.zen-tabs') || {}).scrollLeft || 0;
-    var names = zenMix.map(function(m){ var s = zenSound(m.id); return s ? s.n : ''; }).filter(Boolean).join(', ');
-    var h = '<div class="zen-mix-name">' + (names ? zenEsc(names) : 'Pick up to ' + ZEN_MAX + ' sounds') + '</div>';
-    h += '<div class="zen-sliders">';
-    zenMix.forEach(function(m){
-      var s = zenSound(m.id); if(!s) return;
-      h += '<label class="zen-slider" data-id="' + zenEsc(m.id) + '"><span class="zen-slider-ic">' + zenSvg(s.i) + '</span><input type="range" min="0" max="100" value="' + Math.round(m.v * 100) + '" aria-label="' + zenEsc(s.n) + ' volume" style="--v:' + Math.round(m.v * 100) + '%"></label>';
-    });
-    h += '</div>';
+    // Build 727 (Mark): the cleaner mixer. The header says how many sounds are in the mix; the mix is one card of
+    // named sliders (or a dashed prompt while it is empty); the sounds are two-column tiles grouped by category.
+    var inMix = zenMix.filter(function(m){ return zenSound(m.id); });
+    var subEl = zenEl.querySelector('#zenMixSub');
+    if(subEl) subEl.textContent = inMix.length ? inMix.length + ' of ' + ZEN_MAX + ' sounds' : 'Pick up to ' + ZEN_MAX + ' sounds';
+    var h = '';
+    if(!inMix.length){
+      h += '<div class="zen-tray-empty">' + zenSvg('mixer', 'zen-svg zen-svg-sm') + '<span>Tap a sound below to start your mix</span></div>';
+    } else {
+      h += '<div class="zen-sliders">';
+      inMix.forEach(function(m){
+        var s = zenSound(m.id);
+        h += '<label class="zen-slider" data-id="' + zenEsc(m.id) + '"><span class="zen-slider-ic">' + zenSvg(s.i) + '</span><span class="zen-slider-nm">' + zenEsc(s.n) + '</span><input type="range" min="0" max="100" value="' + Math.round(m.v * 100) + '" aria-label="' + zenEsc(s.n) + ' volume" style="--v:' + Math.round(m.v * 100) + '%"></label>';
+      });
+      h += '</div>';
+    }
     var cats = ['All'].concat(ZEN_CATS); if(zenAllSounds().some(function(s){ return s.user; })) cats.push('Added');
     h += '<div class="zen-tabs">' + cats.map(function(c){ return '<button type="button" class="zen-tab' + (c === zenTab ? ' on' : '') + '" data-tab="' + c + '">' + c + '</button>'; }).join('') + '</div>';
     // Build 504: Save changes / Restore sit under the sliders whenever a preset is open and its mix has changed (or a saved edit exists).
@@ -38920,13 +38931,26 @@
         + (canRestore ? '<button type="button" class="zen-btn" id="zenMixRestore">' + (cp.built && cp.edited && !zenDirty ? 'Restore default' : (cp.built && cp.edited ? 'Restore default' : 'Undo changes')) + '</button>' : '') + '</div>';
     }
     var hTop = h; h = '';
-    h += '<div class="zen-grid">';
-    zenAllSounds().filter(function(s){ return zenTab === 'All' || (zenTab === 'Added' ? s.user : s.c === zenTab); }).forEach(function(s){
-      var on = zenMix.some(function(m){ return m.id === s.id; });
-      h += '<button type="button" class="zen-snd' + (on ? ' on' : '') + '" data-id="' + zenEsc(s.id) + '"><span class="zen-snd-ic">' + zenSvg(s.i) + '</span><span class="zen-snd-nm">' + zenEsc(s.n) + '</span></button>';
+    var shown = zenAllSounds().filter(function(s){ return zenTab === 'All' || (zenTab === 'Added' ? s.user : s.c === zenTab); });
+    // All: grouped under a small heading per category (the heading is dropped on a single category's own tab).
+    var groups = [];
+    if(zenTab === 'All'){
+      ZEN_CATS.concat(['']).forEach(function(c){
+        var list = shown.filter(function(s){ return c ? s.c === c : ZEN_CATS.indexOf(s.c) < 0; });
+        if(list.length) groups.push({ name: c || 'Other', list: list });
+      });
+    } else groups.push({ name: '', list: shown });
+    var check = '<span class="zen-snd-chk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>';
+    groups.forEach(function(g){
+      if(g.name) h += '<div class="zen-mix-cat">' + zenEsc(g.name) + '</div>';
+      h += '<div class="zen-grid">';
+      g.list.forEach(function(s){
+        var on = zenMix.some(function(m){ return m.id === s.id; });
+        h += '<button type="button" class="zen-snd' + (on ? ' on' : '') + '" data-id="' + zenEsc(s.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="zen-snd-ic">' + zenSvg(s.i) + '</span><span class="zen-snd-nm">' + zenEsc(s.n) + '</span>' + check + '</button>';
+      });
+      h += '</div>';
     });
     h += '<button type="button" class="zen-snd zen-snd-add" id="zenAddSnd"><span class="zen-snd-ic">' + zenSvg('plus') + '</span><span class="zen-snd-nm">Add sounds</span></button>';
-    h += '</div>';
     body.innerHTML = h; topEl.innerHTML = hTop;
     body.scrollTop = top;
     var tb = topEl.querySelector('.zen-tabs'); if(tb) tb.scrollLeft = tabsX;
@@ -61128,35 +61152,6 @@
           if(window.scrollY > 0 && document.body.classList.contains('hdr-hidden')){ window.scrollTo(0, 0); document.body.classList.remove('hdr-hidden'); setTimeout(place, 160); setTimeout(place, 320); }
           return document.getElementById('hamburgerBtn') || document.getElementById('settingsFab'); } }
     ];
-    // Build 727 (Mark): the Zen "how to make a mix" walkthrough uses this same card. `cur` is the
-    // list of steps being shown: the welcome tour's STEPS, or ZEN_STEPS from Zen's tutorial button.
-    // Only the welcome tour speaks, remembers "Don't show this again" and offers it.
-    var ZEN_STEPS = [
-      { icon: svg('<path d="M9 18V6.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
-        title: 'Pick your sounds',
-        text: 'Tap any sound under Sounds on this page to start Zen with it. Then tap the mixer button, on the left of the play button, to bring in more: up to five play at once.',
-        extra: '<div class="zt-demo zt-chips" aria-hidden="true">'
-          + '<span class="zt-chip on"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 18 9.5a3 3 0 0 1-.5 5.9z"/><path d="M8.5 18.5l-1 2M12.5 18.5l-1 2M16.5 18.5l-1 2"/></svg>Rain</span>'
-          + '<span class="zt-chip on"><svg viewBox="0 0 24 24"><path d="M3 9c3 0 3 2.5 6 2.5S12 9 15 9s3 2.5 6 2.5M3 15c3 0 3 2.5 6 2.5S12 15 15 15s3 2.5 6 2.5"/></svg>Waves</span>'
-          + '<span class="zt-chip"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .2 1.4 1 2 2 2-.6-3 .2-5.6 1-8z"/></svg>Fire</span>'
-          + '</div>' },
-      { icon: svg('<path d="M5 5v14M12 5v14M19 5v14"/><circle cx="5" cy="14" r="2" fill="currentColor"/><circle cx="12" cy="8.5" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/>'),
-        title: 'Blend them',
-        text: 'In the mixer, tap a sound to add it or switch it off, and drag its slider to set how loud it is. The title changes to Custom mix while you work.',
-        extra: '<div class="zt-demo zt-sliders" aria-hidden="true">'
-          + '<div class="zt-slider"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 18 9.5a3 3 0 0 1-.5 5.9z"/><path d="M8.5 18.5l-1 2M12.5 18.5l-1 2M16.5 18.5l-1 2"/></svg><span class="zt-track"><i style="width:72%"></i></span></div>'
-          + '<div class="zt-slider"><svg viewBox="0 0 24 24"><path d="M3 9c3 0 3 2.5 6 2.5S12 9 15 9s3 2.5 6 2.5M3 15c3 0 3 2.5 6 2.5S12 15 15 15s3 2.5 6 2.5"/></svg><span class="zt-track"><i style="width:38%"></i></span></div>'
-          + '</div>' },
-      { icon: svg('<path d="M6 3.5h9.5L19 7v13a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M9 3.5v5h6v-5M9 20.5v-6h6v6"/>'),
-        title: 'Save it as a mix',
-        text: 'Under Zen Mixes on the Zen screen, tap Save mix, give it a name and tap Save. It shows up under My mixes on this page. Press and hold it any time to rename it or change its artwork.',
-        extra: '<div class="zt-demo zt-save" aria-hidden="true">'
-          + '<span class="zt-new"><span class="zt-new-art"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><b>Save mix</b></span>'
-          + '<svg class="zt-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
-          + '<span class="zt-new"><span class="zt-new-art zt-mine"></span><b>My Mix 1</b></span>'
-          + '</div>' }
-    ];
-    var cur = STEPS;
     var at = 0, openNow = false;
     function tourDone(){ try{ return localStorage.getItem(TOUR_DONE_KEY) === '1'; }catch(e){ return false; } }
     function shown(el){
@@ -61171,7 +61166,7 @@
     }
     function place(){
       if(!openNow) return;
-      var st = cur[at];
+      var st = STEPS[at];
       var r = st.target ? shown(st.target()) : null;
       // A ring over most of the screen hides nothing and frames nothing.
       if(r && r.height > window.innerHeight * 0.55) r = null;
@@ -61226,24 +61221,23 @@
       return box;
     }
     function render(){
-      var st = cur[at], main = cur === STEPS;
-      count.textContent = (at + 1) + ' of ' + cur.length;
+      var st = STEPS[at];
+      count.textContent = (at + 1) + ' of ' + STEPS.length;
       icon.innerHTML = st.icon;
       title.textContent = st.title;
       msg.textContent = st.text;
       extra.innerHTML = '';
       if(st.choice) extra.appendChild(buildChoice());
-      if(st.extra) extra.innerHTML = st.extra;
       dots.innerHTML = '';
-      cur.forEach(function(x, i){
+      STEPS.forEach(function(x, i){
         var d = document.createElement('span');
         d.className = 'tour-dot' + (i === at ? ' on' : '');
         dots.appendChild(d);
       });
       back.disabled = at === 0;
-      next.textContent = at === cur.length - 1 ? 'Done' : (at === 0 && main ? 'Start' : 'Next');
+      next.textContent = at === STEPS.length - 1 ? 'Done' : (at === 0 ? 'Start' : 'Next');
       // Done on the last card is the dismissal, so the link would only repeat it.
-      never.hidden = !main || at === cur.length - 1;
+      never.hidden = at === STEPS.length - 1;
       body.style.animation = 'none';
       void body.offsetWidth;
       body.style.animation = '';
@@ -61352,22 +61346,21 @@
         if(live()) playNarration('tour-welcome.wav', my, false);
       });
     }
-    function openTour(from, steps){
-      cur = steps || STEPS;
+    function openTour(from){
       at = typeof from === 'number' ? from : 0;
       openNow = true;
       ov.classList.add('open');
       render();
-      if(at === 0 && cur === STEPS) startNarration();
+      if(at === 0) startNarration();
     }
     function closeTour(dismiss){
-      if(dismiss && cur === STEPS){ try{ localStorage.setItem(TOUR_DONE_KEY, '1'); }catch(e){} }
+      if(dismiss){ try{ localStorage.setItem(TOUR_DONE_KEY, '1'); }catch(e){} }
       stopNarration();
       openNow = false;
       ov.classList.remove('open', 'spotlit');
     }
     next.addEventListener('click', function(){
-      if(at >= cur.length - 1){ closeTour(true); return; }
+      if(at >= STEPS.length - 1){ closeTour(true); return; }
       at++; render();
     });
     back.addEventListener('click', function(){ if(at > 0){ at--; render(); } });
@@ -61388,8 +61381,7 @@
       arSel.value = libArtistRadioOn() ? 'on' : 'off';
       arSel.addEventListener('change', function(){ setLibArtistRadio(arSel.value === 'on'); });
     }
-    window.__amplifyTour = { open: openTour, close: closeTour, step: function(){ return at; }, steps: STEPS.length,
-      zen: function(){ openTour(0, ZEN_STEPS); }, zenSteps: ZEN_STEPS.length };
+    window.__amplifyTour = { open: openTour, close: closeTour, step: function(){ return at; }, steps: STEPS.length };
     // At launch, once the page has settled and nothing else (a message, a dialog, the phone
     // turned sideways) is in front. Headless test browsers skip it unless asked for, so the
     // older tests' pages stay clear.
