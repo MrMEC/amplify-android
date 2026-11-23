@@ -1036,6 +1036,22 @@ final class CarLibrary {
         arrayList.add(jSONObject2);
       }
     }
+    // Build 751 (Mark): the artist's Now Streaming albums (archive.org), after their own albums. Each is
+    // opened like an audiobook: its songs are looked up here when it is opened (bookSections).
+    for (JSONObject s : arrayOf(jSONObject, "streaming")) {
+      JSONObject b = new JSONObject();
+      try {
+        b.put("t", "book");
+        b.put("id", s.optString("id"));
+        b.put("title", s.optString("title", "Album"));
+        b.put("sub", s.optString("sub"));
+        b.put("art", s.optString("art"));
+        b.put("stream", true);
+        b.put("g", "Now Streaming");
+      } catch (Exception unused) {
+      }
+      arrayList.add(b);
+    }
     return arrayList;
   }
 
@@ -2604,6 +2620,10 @@ final class CarLibrary {
 
   /** A book's cover: the one chosen on the phone, else archive.org's picture of it. */
   private String bookArtFor(String id) {
+    // A Now Streaming album (build 751): the cover the phone found for it, or none; never archive.org's
+    // drawn waveform picture.
+    JSONObject info = this.bookInfo.get(id);
+    if (info != null && info.optBoolean("stream")) return info.optString("art", "");
     synchronized (this) {
       JSONObject ab = this.catalog.optJSONObject("audiobooks");
       JSONObject art = ab == null ? null : ab.optJSONObject("art");
@@ -2787,6 +2807,10 @@ final class CarLibrary {
       JSONObject md = meta.optJSONObject("metadata");
       String bookTitle = md == null ? "" : firstText(md.opt("title"));
       if (bookTitle.isEmpty()) bookTitle = "Audiobook";
+      JSONObject streamInfo = this.bookInfo.get(id);
+      if (streamInfo != null && streamInfo.optBoolean("stream") && !streamInfo.optString("title").isEmpty()) {
+        bookTitle = streamInfo.optString("title"); // a Now Streaming album: the title the phone shows
+      }
       String author = md == null ? "" : firstText(md.opt("creator"));
       String art = bookArtFor(id);
       String base = "https://archive.org/download/" + encQ(id) + "/";

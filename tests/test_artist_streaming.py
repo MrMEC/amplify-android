@@ -156,6 +156,15 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-expanded.png')
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
 
+    # Android Auto: the same albums go to the car's artist listing (build 751)
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(1500)
+    car = await pg.evaluate("__t.ev(`(function(){ var l = JSON.parse(JSON.stringify(window.__amplifyBuildCarLibrary())); var a = l.artists.filter(function(x){ return x.name === 'Alpha'; })[0]; return a && a.streaming; })()`)")
+    print('CAR', car)
+    check(car and [x['id'] for x in car] == ['s1', 's5', 's9', 's10', 's11', 's12'], f'{T} the car library lists the Now Streaming albums for the artist {car and [x["id"] for x in car]}')
+    check(car and car[0]['title'] == 'Live from the Royal Albert Hall (2024)' and car[0]['sub'] == '20 songs \u00b7 2024', f'{T} car titles and counts match the page')
+    cart = {x['id']: x['art'] for x in car or []}
+    check(cart.get('s10') == 'https://cdn.deezer.test/fn.png' and cart.get('s11', '').startswith('https://archive.org/download/s11/') and cart.get('s1') == '' and cart.get('s12') == '', f'{T} car covers: real art or none, never the waveform {cart}')
+    check(not any('services/img' in v for v in cart.values()), f'{T} no waveform url sent to the car')
     # kept: reopening is instant and doesn't ask again
     n1 = len(asked['search'])
     await pg.evaluate("__v.open('Bravo')"); await pg.wait_for_timeout(1500)

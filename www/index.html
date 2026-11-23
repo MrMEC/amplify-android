@@ -48262,6 +48262,7 @@
     var lt = nsLookupTitle(rawTitle, artistName);
     var p = (lt ? nsFindAlbumArt(artistName || it.creator || '', lt) : Promise.resolve('')).then(function(u){
       nsArtMap()[it.id] = { u: u || '', ts: Date.now() }; nsArtSave();
+      if(u){ try{ scheduleCarLibrary(); }catch(e){} }
       return u || '';
     });
     nsArtPending[it.id] = p;
@@ -48312,6 +48313,7 @@
         items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
         var r = { ts: Date.now(), fv: NS_FV, an: aliasSigFor(k), items: items };
         nsMap()[k] = r; nsSave();
+        try{ scheduleCarLibrary(); }catch(e){}
         return r;
       });
     })['catch'](function(){ return rec || null; });   // couldn't reach archive.org: keep what we had
@@ -61428,6 +61430,26 @@
       return 'a' + h1.toString(16) + h2.toString(16);
     }
     var carArtWanted = {}; // art key -> the track whose picture it is
+    // An artist's Now Streaming albums as the page last found them (what is kept, never a new search):
+    // id, title, "N songs . year" and the cover the tile shows (its own upload or a release cover found
+    // online; never archive.org's drawn waveform, so none is sent when there isn't one).
+    function carStreamingFor(entry){
+      if(!sourceOn('archive')) return [];
+      var rec = nsMap()[entry.key], art = nsArtMap();
+      return ((rec && rec.items) || []).map(function(it){
+        var cover = it.cover || (art[it.id] && art[it.id].u) || '';
+        return { id: it.id, title: nsTitle(it.title, entry.name), sub: plural(it.n, 'song', 'songs') + (it.year ? ' \u00b7 ' + it.year : ''), art: cover };
+      });
+    }
+    function carStreamingSig(){
+      var n = 0, covers = 0;
+      try{
+        var m = nsMap(), art = nsArtMap();
+        Object.keys(m).forEach(function(k){ ((m[k] && m[k].items) || []).forEach(function(it){ n++; if(it.cover || (art[it.id] && art[it.id].u)) covers++; }); });
+      }catch(e){}
+      return n + ':' + covers + ':' + sourceOn('archive');
+    }
+    window.__amplifyBuildCarLibrary = function(){ return buildCarLibrary({}); };   // for the tests
     function buildCarLibrary(artistArt){
       var playable = libraryTracks.filter(function(t){ return t.srcUri && !isBlacklisted(t); });
       var albums = buildAlbumIndex(playable);
@@ -61468,12 +61490,15 @@
       var artists = libraryArtistIndex().map(function(entry){
         var own = albumsOf[entry.key] || [];
         var stations = compact((entry.stations || []).map(carStation));
-        if(!own.length && !stations.length) return null;
+        var streaming = carStreamingFor(entry);
+        if(!own.length && !stations.length && !streaming.length) return null;
         return {
           key: entry.key, name: entry.name,
           art: (artistArt && artistArt[entry.key]) ||
             (own.length ? (albumArt[own[0].key] || '') : ((stations[0] && stations[0].art) || '')),
           albums: own.map(function(al){ return al.key; }),
+          // Build 751 (Mark): the page's Now Streaming albums; their songs are looked up by the car side when one is opened.
+          streaming: streaming.length ? streaming : undefined,
           // Their Radio's songs: just their own (build 151), only for artists that have one.
           radio: (function(){
             var ids = (entry.tracks || []).filter(function(t){ return t.srcUri && !isBlacklisted(t); }).map(favKey);
@@ -61560,7 +61585,7 @@
       }
       libraryTracks.forEach(function(t){ mix(t.localId); mix(t.name); mix(t.artist); mix(t.album); mix(t.albumArtist); mix(t.artSig); });
       return libraryTracks.length + '|' + blacklist.length + '|' + (artistStations || []).length + '|' + h1.toString(16) + h2.toString(16)
-        + '|' + custom + '|' + resolved + '|' + libArtistRadioOn();
+        + '|' + custom + '|' + resolved + '|' + libArtistRadioOn() + '|' + carStreamingSig();
     }
     function publishCarLibrary(){
       if(carLibBusy || !libraryTracks) return;
