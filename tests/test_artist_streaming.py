@@ -230,6 +230,8 @@ async def run(b, theme, w=327, h=675, tag=''):
     ks = await pg.evaluate("__t.ev(`localStorage.setItem('radioPlayerArchiveAll', '1'); JSON.stringify({ no: !!currentStation.iaNoHistory, album: currentStation.collectionName, artist: currentStation.artistName, hero: heroTextFor(currentStation, null) })`)")
     ks = json.loads(ks); print(ks)
     check(not ks['no'], f'{T} a Now Streaming song is kept in history')
+    sw = await pg.evaluate("""__t.ev(`recentStations = [currentStation, { type: 'podcast', guid: 'ia:other/x.mp3', name: 'Searched', collectionName: 'S' }]; saveRecent(); archivePrivacySweep(); JSON.stringify(recentStations.map(function(r){ return r.name; }))`)""")
+    check(sw == '["03 Track 3"]', f'{T} the Search-everything clean-up keeps artist-page plays, drops search results {sw}')
     check(ks['hero']['kicker'] == 'Song' and ks['hero']['title'] == '03 Track 3' and 'Alpha' in ks['hero']['line'] and 'Live from the Royal Albert Hall (2024)' in (ks['hero']['line'] + ks['hero']['line2']), f'{T} carousel: Song, its title, artist and album {ks["hero"]}')
     await pg.evaluate("__t.ev(`noteHeroPlayed(currentStation)`); document.querySelector('.mobile-nav-btn[data-nav=home]').click()"); await pg.wait_for_timeout(2000)
     kc = await pg.evaluate("(()=>{ var k = document.querySelector('#npHero .nph-kicker:not(:empty)'); var a = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); return k ? { text: k.textContent, color: getComputedStyle(k).color, accent: a } : null; })()")

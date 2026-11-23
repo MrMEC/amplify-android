@@ -153,6 +153,10 @@ async def run(b, theme, w=390, h=844, tag=''):
     asked['meta'].clear()
     await pg.evaluate("document.querySelector('.artist-archive-row .yt-tile').click()"); await pg.wait_for_timeout(1500)
     check('a1' in asked['meta'], f'{T} tapping a tile opens that item (its file list asked for) {asked["meta"]}')
+    kv = await pg.evaluate("__t.ev(`localStorage.setItem('radioPlayerArchiveAll', '1'); var c = currentStation; c ? JSON.stringify({ no: !!c.iaNoHistory, keep: !!c.iaKeep }) : 'none'`)")
+    print(kv)
+    check(kv == '{"no":false,"keep":true}', f'{T} a video from the On Archive.org row is kept in history (build 755) {kv}')
+    await pg.evaluate("__t.ev(`localStorage.setItem('radioPlayerArchiveAll', '0')`)")
 
     # ---- off with archive.org in Settings > Sources: the real switch, the artist page open behind it ----
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(800)
