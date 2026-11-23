@@ -47461,7 +47461,18 @@
         return !isBlacklisted(item) && !shown[favKey(item)];
       }));
       if(!extra.length) return;
-      appendGridSection('Featuring ' + (entry.name || p.label), extra.length);
+      var featLabel = appendGridSection('Featuring ' + (entry.name || p.label), extra.length);
+      // Build 753 (Mark): the heading opens the playlist it comes from.
+      featLabel.classList.add('home-heading-link', 'mv-heading-link', 'artist-featuring-label');
+      featLabel.dataset.plid = p.id;
+      featLabel.setAttribute('role', 'link'); featLabel.tabIndex = 0;
+      featLabel.setAttribute('aria-label', 'Open playlist ' + p.label);
+      featLabel.insertAdjacentHTML('beforeend', MV_CHEVRON);
+      (function(pl){
+        function openPl(){ var cur = findStationPlaylistById(pl.id); if(!cur) return; pushView(); runStationPlaylist(cur); }
+        featLabel.addEventListener('click', openPl);
+        featLabel.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openPl(); } });
+      })(p);
       extra.forEach(function(item){
         stationsGrid.appendChild(buildTile(item));
         total++;
