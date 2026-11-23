@@ -2058,12 +2058,24 @@
   .tile-grid > .artist-genres-head{ margin:-2px 0 -22px; }
   .artist-genres-edit{ margin-left:auto; flex:0 0 auto; height:30px; padding:0 14px; border-radius:var(--r-pill, 999px); border:1px solid var(--border); background:none;
     color:var(--text); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .tile-grid > .artist-related-head, body.artist-open #stationsGrid > .grid-section-label.artist-related-head{ margin:-10px 0 -17px; }
+  .tile-grid > .artist-genres-head + .artist-related-head, body.artist-open #stationsGrid > .artist-genres-head + .grid-section-label.artist-related-head{ margin-top:22px; }
+  .artist-related-head .artist-genres-edit{ margin-left:auto; }
   .artist-genres{ grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
   .artist-genre-chip{ max-width:100%; height:auto; min-height:36px; padding:7px 15px; line-height:1.2; text-align:left; }
   .genre-edit-row{ display:flex; align-items:center; gap:8px; margin:0 0 10px; }
   .genre-edit-row .art-url-input{ flex:1 1 auto; min-width:0; }
   .genre-edit-x{ flex:0 0 40px; width:40px; height:40px; border-radius:50%; border:1px solid var(--border); background:none; color:var(--text-dim); font-size:15px; cursor:pointer; }
   .genre-edit-note{ margin:4px 0 0; font-size:12.5px; color:var(--text-dim); min-height:1em; }
+  /* Build 735 (Mark): Related Artists at the bottom of an artist page, edited in a dialog. */
+  .rel-edit-rows{ max-height:min(34vh, 280px); overflow-y:auto; overflow-x:hidden; margin:0 0 10px; -webkit-overflow-scrolling:touch; }
+  .rel-edit-row{ display:flex; align-items:center; gap:8px; margin:0 0 8px; }
+  .rel-edit-name{ flex:1 1 auto; min-width:0; font-size:14.5px; line-height:1.3; color:var(--text); overflow-wrap:break-word; }
+  .rel-edit-empty{ font-size:13px; color:var(--text-dim); margin:0 0 10px; }
+  .rel-pick-list{ max-height:min(24vh, 200px); overflow-y:auto; margin:8px 0 0; -webkit-overflow-scrolling:touch; }
+  .rel-pick-list:empty{ display:none; }
+  .rel-pick-item{ display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--border); padding:11px 2px; font:inherit; font-size:14px; color:var(--text); cursor:pointer; overflow-wrap:break-word; }
+  .rel-pick-item:last-child{ border-bottom:none; }
   .gp-row.gp-artists > .tile{ flex:0 0 var(--w-artist); width:var(--w-artist); }
   .artist-hero-actions{
     display:flex; align-items:center; justify-content:center; gap:16px; width:100%;
@@ -10887,6 +10899,30 @@
         <button type="button" class="art-url-search-btn" id="genreEditResetBtn">Reset to automatic</button>
       </div>
       <button type="button" class="art-url-search-btn" id="genreEditSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="settings-overlay" id="relatedEditOverlay">
+  <div class="settings-panel" id="relatedEditPanel" role="dialog" aria-labelledby="relatedEditTitle">
+    <div class="settings-header">
+      <h2 id="relatedEditTitle">Related Artists</h2>
+      <button class="settings-close" id="relatedEditCloseBtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="art-url-body">
+      <p class="artist-info-lede" id="relatedEditLede"></p>
+      <div id="relatedEditRows"></div>
+      <div class="art-url-input-row" id="relatedEditAddRow">
+        <input type="text" class="art-url-input" id="relatedEditAddInput" placeholder="Add an artist from your library" enterkeyhint="search" autocomplete="off" maxlength="60">
+      </div>
+      <div class="rel-pick-list" id="relatedEditPick"></div>
+      <div class="genre-edit-note" id="relatedEditNote"></div>
+    </div>
+    <div class="art-url-actions">
+      <div class="art-url-actions-left">
+        <button type="button" class="art-url-search-btn" id="relatedEditResetBtn">Reset to suggestions</button>
+      </div>
+      <button type="button" class="art-url-search-btn" id="relatedEditSaveBtn">Save</button>
     </div>
   </div>
 </div>
@@ -37340,7 +37376,14 @@
   }
   // Build 502 (Mark): the artist's genres sit at the bottom of the artist page, under Albums, with a
   // Genres heading like the others; each tag opens that genre and Edit changes them by hand.
+  // Build 735: Related Artists follow the Genres at the very bottom, so the two are always redrawn together.
   function renderArtistGenres(entry){
+    if(!entry || activeArtistKey !== entry.key) return;
+    Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-related-sec]')).forEach(function(n){ n.remove(); });
+    renderArtistGenresSec(entry);
+    try{ renderArtistRelated(entry); }catch(err){}
+  }
+  function renderArtistGenresSec(entry){
     if(!entry || activeArtistKey !== entry.key) return;
     Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-genres-sec]')).forEach(function(n){ n.remove(); });
     if(!stationsGrid.querySelector('.tile, .empty-state') || stationsGrid.querySelector('.empty-state')) return;
@@ -37367,6 +37410,186 @@
     });
     stationsGrid.appendChild(box);
   }
+  // ---------- Build 735 (Mark): Related Artists, at the bottom of an artist page ----------
+  // Library artists that sound alike: how much their genres overlap (cosine over the genre index) and
+  // how close their eras are. Nothing runs until an artist page opens. The listener's own changes are
+  // kept per artist as { add: [keys], hide: [keys] } on top of the suggestions, so the suggestions keep
+  // following the library while additions and removals stay put.
+  var RELATED_KEY = 'radioPlayerRelatedArtists';
+  var RELATED_MAX = 12, RELATED_EDIT_MAX = 30;
+  var relatedMan = (function(){ try{ var v = JSON.parse(localStorage.getItem(RELATED_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }catch(e){ return {}; } })();
+  function saveRelatedMan(){ try{ localStorage.setItem(RELATED_KEY, JSON.stringify(relatedMan)); }catch(e){} }
+  var relEraCache = null, relEraSig = '';
+  function relatedEras(){
+    var sig = libraryTracks.length + '|' + blacklist.length;
+    if(relEraCache && relEraSig === sig) return relEraCache;
+    var m = {};
+    libraryTracks.forEach(function(t){
+      var y = parseInt(t.year, 10);
+      if(!(y > 1900 && y < 2100)) return;
+      var ak = artistMatchKey((t.artist || '').trim() || UNKNOWN_ARTIST);
+      if(!ak) return;
+      var e = m[ak] || (m[ak] = { s: 0, n: 0 });
+      e.s += y; e.n++;
+    });
+    relEraCache = m; relEraSig = sig;
+    return m;
+  }
+  function relatedOk(e, selfKey){
+    return !!e && e.key !== selfKey && e.name !== UNKNOWN_ARTIST && e.name !== VARIOUS_ARTISTS && (e.tracks.length > 0 || e.videoOnly);
+  }
+  // Ranked suggestions for an artist: library artist keys, best first.
+  function relatedAuto(ak){
+    var idx = libraryGenreIndex(), mine = idx.byArtist[ak];
+    if(!mine) return [];
+    var eras = relatedEras(), my = eras[ak], nm = 0, cand = {}, scored = [];
+    Object.keys(mine).forEach(function(g){ nm += mine[g] * mine[g]; });
+    nm = Math.sqrt(nm);
+    if(!nm) return [];
+    Object.keys(mine).forEach(function(g){
+      var e = idx.byGenre[g];
+      if(e) Object.keys(e.artists).forEach(function(b){ if(b !== ak) cand[b] = 1; });
+    });
+    Object.keys(cand).forEach(function(b){
+      var vb = idx.byArtist[b], dot = 0, nb = 0;
+      Object.keys(vb).forEach(function(g){ nb += vb[g] * vb[g]; if(mine[g]) dot += mine[g] * vb[g]; });
+      if(!dot || !nb) return;
+      var cos = dot / (nm * Math.sqrt(nb));
+      if(cos < 0.2) return;
+      var era = 0.5, eb = eras[b];
+      if(my && eb) era = Math.max(0, 1 - Math.abs(my.s / my.n - eb.s / eb.n) / 30);
+      var songs = 0; Object.keys(vb).forEach(function(g){ songs += vb[g]; });
+      scored.push({ k: b, score: cos * 0.8 + era * 0.2, songs: songs });
+    });
+    scored.sort(function(a, b){ return b.score - a.score || b.songs - a.songs || (a.k < b.k ? -1 : 1); });
+    var out = [];
+    for(var i = 0; i < scored.length && out.length < RELATED_MAX * 2; i++){
+      if(relatedOk(findArtistEntry(scored[i].k), ak)) out.push(scored[i].k);
+    }
+    return out.slice(0, RELATED_MAX);
+  }
+  // What the page shows: the artists the listener added, then the suggestions they haven't removed.
+  function relatedFor(ak){
+    var auto = relatedAuto(ak), rec = relatedMan[ak] || {}, add = Array.isArray(rec.add) ? rec.add : [], hide = Array.isArray(rec.hide) ? rec.hide : [];
+    var out = [];
+    add.forEach(function(k){ if(out.indexOf(k) === -1 && relatedOk(findArtistEntry(k), ak)) out.push(k); });
+    auto.forEach(function(k){ if(out.indexOf(k) === -1 && hide.indexOf(k) === -1) out.push(k); });
+    return { keys: out, auto: auto };
+  }
+  function renderArtistRelated(entry){
+    if(!entry || activeArtistKey !== entry.key) return;
+    Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-related-sec]')).forEach(function(n){ n.remove(); });
+    if(!stationsGrid.querySelector('.tile, .empty-state') || stationsGrid.querySelector('.empty-state')) return;
+    if(entry.name === UNKNOWN_ARTIST || entry.name === VARIOUS_ARTISTS) return;
+    var list = relatedFor(entry.key).keys, entries = [];
+    list.forEach(function(k){ var e = findArtistEntry(k); if(e) entries.push(e); });
+    var head = document.createElement('div');
+    head.className = 'grid-section-label artist-related-head'; head.setAttribute('data-related-sec', '1');
+    var t = document.createElement('span'); t.textContent = 'Related Artists'; head.appendChild(t);
+    if(entries.length){ var c = document.createElement('span'); c.className = 'grid-section-count'; c.textContent = String(entries.length); head.appendChild(c); }
+    var eb = document.createElement('button');
+    eb.type = 'button'; eb.className = 'artist-genres-edit'; eb.id = 'artistRelatedEditBtn';
+    eb.textContent = entries.length ? 'Edit' : 'Add';
+    eb.setAttribute('aria-label', entries.length ? 'Edit related artists' : 'Add related artists');
+    eb.addEventListener('click', function(){ openRelatedEditDialog(entry); });
+    head.appendChild(eb);
+    stationsGrid.appendChild(head);
+    if(!entries.length) return;
+    var row = document.createElement('div');
+    row.className = 'gp-row gp-artists'; row.id = 'artistRelated'; row.setAttribute('data-related-sec', '1');
+    entries.forEach(function(e){ row.appendChild(buildArtistTile(e)); });
+    stationsGrid.appendChild(row);
+  }
+  var relEditState = null;
+  var relEditOverlay = document.getElementById('relatedEditOverlay');
+  function relEditEls(){
+    return { lede: document.getElementById('relatedEditLede'), rows: document.getElementById('relatedEditRows'), addIn: document.getElementById('relatedEditAddInput'),
+      pick: document.getElementById('relatedEditPick'), note: document.getElementById('relatedEditNote'), reset: document.getElementById('relatedEditResetBtn'),
+      save: document.getElementById('relatedEditSaveBtn'), addRow: document.getElementById('relatedEditAddRow') };
+  }
+  function relEditRows(){
+    var e = relEditEls(), st = relEditState;
+    e.rows.innerHTML = '';
+    e.rows.className = st.list.length ? 'rel-edit-rows' : '';
+    if(!st.list.length){
+      var p = document.createElement('p'); p.className = 'rel-edit-empty'; p.textContent = 'No related artists yet. Add one below.';
+      e.rows.appendChild(p);
+      return;
+    }
+    st.list.forEach(function(k){
+      var en = findArtistEntry(k);
+      var row = document.createElement('div'); row.className = 'rel-edit-row';
+      var nm = document.createElement('div'); nm.className = 'rel-edit-name'; nm.textContent = en ? en.name : k;
+      var x = document.createElement('button');
+      x.type = 'button'; x.className = 'genre-edit-x'; x.setAttribute('aria-label', 'Remove ' + (en ? en.name : 'artist'));
+      x.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+      x.addEventListener('click', function(){
+        st.list = st.list.filter(function(z){ return z !== k; });
+        relEditNote(''); relEditRows(); relEditPick();
+      });
+      row.appendChild(nm); row.appendChild(x);
+      e.rows.appendChild(row);
+    });
+  }
+  function relEditNote(msg){ relEditEls().note.textContent = msg || ''; }
+  function relEditPick(){
+    var e = relEditEls(), st = relEditState, q = e.addIn.value.trim().toLowerCase();
+    e.pick.innerHTML = '';
+    if(!q) return;
+    var shown = 0, all = libraryArtistIndex();
+    for(var i = 0; i < all.length && shown < 8; i++){
+      var en = all[i];
+      if(!relatedOk(en, st.entry.key) || st.list.indexOf(en.key) !== -1) continue;
+      if(en.name.toLowerCase().indexOf(q) === -1) continue;
+      (function(en){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'rel-pick-item'; b.textContent = en.name;
+        b.addEventListener('click', function(){
+          if(st.list.length >= RELATED_EDIT_MAX){ relEditNote('Up to ' + RELATED_EDIT_MAX + ' related artists.'); return; }
+          st.list.push(en.key); e.addIn.value = ''; relEditNote(''); relEditRows(); relEditPick();
+        });
+        e.pick.appendChild(b);
+      })(en);
+      shown++;
+    }
+    if(!shown) relEditNote('No artist in your library matches.'); else relEditNote('');
+  }
+  function openRelatedEditDialog(entry){
+    var e = relEditEls();
+    relEditState = { entry: entry, list: relatedFor(entry.key).keys.slice() };
+    e.lede.textContent = 'Artists in your library shown on ' + entry.name + '’s page. Remove any, or add your own.';
+    e.addIn.value = ''; relEditNote(''); e.pick.innerHTML = '';
+    e.reset.hidden = !relatedMan[entry.key];
+    relEditRows();
+    relEditOverlay.classList.add('open');
+  }
+  function closeRelatedEditDialog(){ relEditOverlay.classList.remove('open'); relEditState = null; }
+  function saveRelatedEdit(){
+    var st = relEditState; if(!st) return;
+    var ak = st.entry.key, auto = relatedAuto(ak);
+    var add = st.list.filter(function(k){ return auto.indexOf(k) === -1; });
+    var hide = auto.filter(function(k){ return st.list.indexOf(k) === -1; });
+    if(add.length || hide.length) relatedMan[ak] = { add: add, hide: hide }; else delete relatedMan[ak];
+    saveRelatedMan();
+    var entry = st.entry;
+    closeRelatedEditDialog();
+    renderArtistRelated(entry);
+  }
+  function resetRelatedEdit(){
+    var st = relEditState; if(!st) return;
+    confirmThen({ title: 'Reset related artists?', message: 'Your additions and removals for ' + st.entry.name + ' go back to the automatic suggestions.', ok: 'Reset', safe: true }, function(){
+      if(!relEditState) return;
+      var entry = relEditState.entry;
+      delete relatedMan[entry.key]; saveRelatedMan();
+      closeRelatedEditDialog();
+      renderArtistRelated(entry);
+    });
+  }
+  document.getElementById('relatedEditCloseBtn').addEventListener('click', closeRelatedEditDialog);
+  document.getElementById('relatedEditSaveBtn').addEventListener('click', saveRelatedEdit);
+  document.getElementById('relatedEditResetBtn').addEventListener('click', resetRelatedEdit);
+  document.getElementById('relatedEditAddInput').addEventListener('input', relEditPick);
+  relEditOverlay.addEventListener('click', function(ev){ if(ev.target === relEditOverlay) closeRelatedEditDialog(); });
   // Genres whose one tag finds too little in the directory: the stations come from several exact
   // tags (and a name) instead. An exact tag, because 'rain' would also find 'train' and 'spa'
   // 'space' and 'spanish'. Earlier entries lead the list.
@@ -57161,6 +57384,7 @@
       featuredSeasons: seasons,
       featuredOn: featuredOn,
       artistGenresManual: artistGenreManual,
+      relatedArtists: relatedMan,
       podcastSubscriptions: podcastSubs,
       podcastCategories: podcastCategories,
       videoChannels: videoChannels,
@@ -57561,6 +57785,16 @@
             if(!artistGenreManual[ak] && Array.isArray(l)) artistGenreManual[ak] = l.filter(function(x){ return typeof x === 'string' && x.length <= 40; }).slice(0, GENRE_EDIT_MAX);
           });
           saveArtistGenreManual(); libGenreVersion++;
+        }
+        if(data.relatedArtists && typeof data.relatedArtists === 'object'){
+          Object.keys(data.relatedArtists).forEach(function(ak){
+            var r = data.relatedArtists[ak];
+            if(relatedMan[ak] || !r || typeof r !== 'object') return;
+            function keys(l){ return Array.isArray(l) ? l.filter(function(x){ return typeof x === 'string' && x.length <= 120; }).slice(0, RELATED_EDIT_MAX) : []; }
+            var a = keys(r.add), h = keys(r.hide);
+            if(a.length || h.length) relatedMan[ak] = { add: a, hide: h };
+          });
+          saveRelatedMan();
         }
         if(localStorage.getItem(SEASONS_KEY) === null && Array.isArray(data.featuredSeasons) && data.featuredSeasons.length){
           seasons = data.featuredSeasons.filter(function(x){ return x && typeof x.id === 'string' && typeof x.name === 'string'; }).slice(0, 60);
