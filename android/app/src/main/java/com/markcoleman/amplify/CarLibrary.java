@@ -1038,7 +1038,10 @@ final class CarLibrary {
     }
     // Build 751 (Mark): the artist's Now Streaming albums (archive.org), after their own albums. Each is
     // opened like an audiobook: its songs are looked up here when it is opened (bookSections).
-    for (JSONObject s : arrayOf(jSONObject, "streaming")) {
+    // Build 752: when the phone hasn't looked for them yet, the car does (streamingFromCar).
+    List<JSONObject> streaming =
+        jSONObject.has("streaming") ? arrayOf(jSONObject, "streaming") : streamingFromCar(str, jSONObject);
+    for (JSONObject s : streaming) {
       JSONObject b = new JSONObject();
       try {
         b.put("t", "book");
@@ -1053,6 +1056,73 @@ final class CarLibrary {
       arrayList.add(b);
     }
     return arrayList;
+  }
+
+  // ---------- Build 752 (Mark): Now Streaming looked up by the car ----------
+  /** Called (on a background thread) when the car has found an artist's albums, so the lists are redrawn. */
+  volatile Runnable onStreamingFound = null;
+  private final Map<String, Long> streamingTried = new ConcurrentHashMap<>();
+  private static final long STREAMING_RETRY_MS = 10L * 60L * 1000L;
+
+  private List<JSONObject> streamingFromCar(String key, JSONObject artist) {
+    String an = artist.optString("akaSig", "");
+    JSONObject rec = CarStreaming.read(this.ctx, key);
+    if (!CarStreaming.fresh(rec, an)) startStreamingSearch(key, artist, an);
+    List<JSONObject> out = new ArrayList<>();
+    if (rec == null || !an.equals(rec.optString("an", ""))) return out;
+    String name = artist.optString("name");
+    for (JSONObject it : arrayOf(rec, "items")) {
+      JSONObject s = new JSONObject();
+      try {
+        s.put("id", it.optString("id"));
+        s.put("title", StreamMatch.displayTitle(it.optString("title"), name));
+        s.put("sub", StreamMatch.songsLine(it.optInt("n"), it.optString("year")));
+        String art = it.optString("cover", "");
+        if (art.isEmpty()) art = it.optString("found", "");
+        s.put("art", art);
+      } catch (Exception ignored) {
+      }
+      out.add(s);
+    }
+    return out;
+  }
+
+  private void startStreamingSearch(String key, JSONObject artist, String an) {
+    long now = System.currentTimeMillis();
+    Long last = this.streamingTried.get(key);
+    if (last != null && now - last < STREAMING_RETRY_MS) return;
+    this.streamingTried.put(key, now);
+    final String name = artist.optString("name");
+    final List<String> aka = new ArrayList<>();
+    JSONArray a = artist.optJSONArray("aka");
+    if (a != null) for (int i = 0; i < a.length(); i++) aka.add(a.optString(i));
+    Thread th = new Thread(() -> {
+      JSONObject rec = CarStreaming.search(name, aka, an);
+      if (rec == null) return; // archive.org unreachable: tried again later
+      CarStreaming.put(this.ctx, key, rec);
+      Runnable r = this.onStreamingFound;
+      if (r != null) r.run();
+      // Then release covers for the albums without a picture of their own, and the lists are redrawn again.
+      JSONArray items = rec.optJSONArray("items");
+      boolean any = false;
+      for (int i = 0; items != null && i < items.length(); i++) {
+        JSONObject it = items.optJSONObject(i);
+        if (it == null || !it.optString("cover", "").isEmpty()) continue;
+        String u = CarStreaming.findCover(name, it.optString("title"));
+        if (!u.isEmpty()) {
+          try { it.put("found", u); } catch (Exception ignored) { }
+          any = true;
+        }
+        try { Thread.sleep(150); } catch (InterruptedException e) { break; }
+      }
+      if (any) {
+        CarStreaming.put(this.ctx, key, rec);
+        Runnable r2 = this.onStreamingFound;
+        if (r2 != null) r2.run();
+      }
+    }, "car-streaming");
+    th.setDaemon(true);
+    th.start();
   }
 
   private synchronized List<JSONObject> artistSongs(String str) {
@@ -2748,7 +2818,7 @@ final class CarLibrary {
   }
 
   /** The audio files of one archive.org book: one format, the best that plays, in reading order. */
-  private static List<JSONObject> bookAudioFiles(JSONArray files) {
+  static List<JSONObject> bookAudioFiles(JSONArray files) {
     List<JSONObject> usable = new ArrayList<>();
     if (files == null) return usable;
     for (int i = 0; i < files.length(); i++) {
@@ -2982,7 +3052,7 @@ final class CarLibrary {
     }
   }
 
-  private static String readAll(InputStream inputStream, int i) throws IOException {
+  static String readAll(InputStream inputStream, int i) throws IOException {
     StringBuilder sb = new StringBuilder();
     BufferedReader bufferedReader =
         new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));

@@ -48251,6 +48251,24 @@
     function step(fn){ return function(prev){ return prev ? prev : fn()['catch'](function(){ return ''; }); }; }
     return Promise.resolve('').then(step(deezer)).then(step(itunes)).then(step(mb));
   }
+  // Build 752: a cover is looked up only once its tile can be seen (the ones under Show all wait until it
+  // is opened), so the first rows' covers aren't queued behind the rest.
+  var nsVisIO = null;
+  function nsWhenVisible(el, id, fn){
+    if(nsArtMap()[id] || nsArtPending[id] || typeof IntersectionObserver !== 'function'){ fn(); return; }   // already known: at once
+    if(!nsVisIO){
+      nsVisIO = new IntersectionObserver(function(entries){
+        entries.forEach(function(e){
+          if(!e.isIntersecting) return;
+          nsVisIO.unobserve(e.target);
+          var f = e.target._nsVisible; e.target._nsVisible = null;
+          if(f) f();
+        });
+      }, { rootMargin: '150px 0px' });
+    }
+    el._nsVisible = fn;
+    nsVisIO.observe(el);
+  }
   // The cover for a Now Streaming album: its own upload, else a looked-up release cover, else '' (the app's placeholder).
   function nsCoverFor(it, artistName){
     if(it.cover) return Promise.resolve(it.cover);
@@ -48270,24 +48288,34 @@
     return p;
   }
   // The songs of each candidate, six items at a time; an item that can't be checked is left out (asked again next time).
-  function nsCountSongs(docs){
+  // Build 752: ten at a time (was six); onFound hears of each album as it is confirmed, and stop()
+  // ends the checking once enough albums are in hand.
+  function nsCountSongs(docs, onFound, stop){
     var i = 0, out = [];
     function worker(){
-      if(i >= docs.length) return Promise.resolve();
+      if(i >= docs.length || (stop && stop(out))) return Promise.resolve();
       var it = docs[i++];
       return extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
         var list = meta && meta.files ? archivePlayables(meta, it) : [];
-        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; it.cover = nsUploadedCover(meta, it.id); out.push(it); }
+        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; it.cover = nsUploadedCover(meta, it.id); out.push(it); if(onFound) onFound(out); }
       }, function(){}).then(worker);
     }
     var ws = [];
-    for(var w = 0; w < 6; w++) ws.push(worker());
+    for(var w = 0; w < 10; w++) ws.push(worker());
     return Promise.all(ws).then(function(){ return out; });
   }
-  function loadArtistStreaming(entry){
+  var nsPartialFor = {};   // build 752: { key: { fns: [listeners], last: partial } } while a search runs
+  function loadArtistStreaming(entry, onPartial){
     var k = entry.key, rec = nsMap()[k];
     if(nsFresh(rec, k)) return Promise.resolve(rec);
-    if(nsPending[k]) return nsPending[k];
+    if(nsPending[k]){
+      // Already looking (the page was drawn again): this caller hears the partial results too.
+      var pf = nsPartialFor[k];
+      if(pf && onPartial){ pf.fns.push(onPartial); if(pf.last) onPartial(pf.last); }
+      return nsPending[k];
+    }
+    var pfo = nsPartialFor[k] = { fns: onPartial ? [onPartial] : [], last: null };
+    onPartial = function(part){ pfo.last = part; pfo.fns.forEach(function(f){ try{ f(part); }catch(e){} }); };
     var names = artistOnlineNames(entry), name = names[0];
     if(!name || hasFeaturedCredit(entry.name)) return Promise.resolve(null);
     var am = 'mediatype:(audio OR etree)';
@@ -48301,16 +48329,28 @@
       var docs = all.filter(function(x){ return names.some(function(n){ return nsMatches(n, x); }); });
       docs.sort(function(a, b){ return b.downloads - a.downloads; });
       docs = docs.slice(0, 60);
-      return nsCountSongs(docs).then(function(found){
-        var order = {}; docs.forEach(function(x, i){ order[x.id] = i; });
-        found.sort(function(a, b){ return order[a.id] - order[b.id]; });   // most downloaded first
+      var order = {}; docs.forEach(function(x, i){ order[x.id] = i; });
+      function shape(found){
+        found = found.slice().sort(function(a, b){ return order[a.id] - order[b.id]; });   // most downloaded first
         var seen = {}, items = [];
         found.forEach(function(x){
           var dk = nsKey(x.title, name), at = seen[dk];
           if(at != null){ if(x.n > items[at].n) items[at] = x; return; }   // one per album: the one with more songs
           seen[dk] = items.length; items.push(x);
         });
-        items = items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
+        return items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
+      }
+      function albumsIn(found){ var seen = {}, n = 0; found.forEach(function(x){ var dk = nsKey(x.title, name); if(!seen[dk]){ seen[dk] = 1; n++; } }); return n; }
+      var partialAt = 0, partialTimer = null;
+      function partial(found){
+        if(!onPartial) return;
+        clearTimeout(partialTimer);
+        var wait = Math.max(0, 350 - (Date.now() - partialAt));
+        partialTimer = setTimeout(function(){ partialAt = Date.now(); onPartial({ items: shape(found) }); }, wait);
+      }
+      return nsCountSongs(docs, partial, function(found){ return albumsIn(found) >= NS_MAX_ITEMS; }).then(function(found){
+        clearTimeout(partialTimer);
+        var items = shape(found);
         var r = { ts: Date.now(), fv: NS_FV, an: aliasSigFor(k), items: items };
         nsMap()[k] = r; nsSave();
         try{ scheduleCarLibrary(); }catch(e){}
@@ -48318,8 +48358,27 @@
       });
     })['catch'](function(){ return rec || null; });   // couldn't reach archive.org: keep what we had
     nsPending[k] = p;
-    p.then(function(){ delete nsPending[k]; }, function(){ delete nsPending[k]; });
+    p.then(function(){ delete nsPending[k]; delete nsPartialFor[k]; }, function(){ delete nsPending[k]; delete nsPartialFor[k]; });
     return p;
+  }
+  // Build 752: records the car found by itself (CarStreaming), kept where the phone has nothing newer.
+  function nsMergeFromCar(all){
+    var m = nsMap(), art = nsArtMap(), took = 0, artChanged = false;
+    Object.keys(all || {}).forEach(function(k){
+      var r = all[k];
+      if(!r || !Array.isArray(r.items) || (r.an || '') !== aliasSigFor(k)) return;
+      var mine = m[k];
+      if(mine && (mine.ts || 0) >= (r.ts || 0) && mine.fv === NS_FV) return;
+      m[k] = { ts: r.ts || Date.now(), fv: NS_FV, an: r.an || '', items: r.items.map(function(x){
+        if(x.found && !x.cover && !(art[x.id] && art[x.id].u)){ art[x.id] = { u: x.found, ts: r.ts || Date.now() }; artChanged = true; }
+        return { id: x.id, title: x.title, creator: x.creator || '', year: x.year || '', n: x.n || 0, cover: x.cover || '' };
+      }) };
+      took++;
+      if(activeArtistKey === k && !activeAlbumKey){ var e = findArtistEntry(k); if(e) paintArtistStreaming(e, m[k]); }
+    });
+    if(took) nsSave();
+    if(artChanged) nsArtSave();
+    return took;
   }
   function clearArtistStreaming(){
     stationsGrid.querySelectorAll('.artist-streaming-label, .artist-streaming-row, .artist-streaming-more').forEach(function(el){ el.remove(); });
@@ -48341,7 +48400,7 @@
           art.appendChild(img);
         }
         if(it.cover) show(it.cover);
-        else nsCoverFor(it, artistName).then(show);
+        else nsWhenVisible(art, it.id, function(){ nsCoverFor(it, artistName).then(show); });
       },
       onClick: function(){ openStreamAlbumPage(it, activeArtistKey, artistName); }
     });
@@ -48381,10 +48440,19 @@
     if(have) paintArtistStreaming(entry, rec);          // what's kept shows at once, even when stale
     if(nsFresh(rec, entry.key)) return;
     var shown = have ? rec.items.map(function(x){ return x.id; }).join() : '';
-    loadArtistStreaming(entry).then(function(r){
-      if(activeArtistKey !== entry.key || activeAlbumKey || !sourceOn('archive')) return;
+    function here(){ return activeArtistKey === entry.key && !activeAlbumKey && sourceOn('archive'); }
+    // Build 752: with nothing kept, each album shows as soon as it is confirmed rather than after them all.
+    loadArtistStreaming(entry, have ? null : function(part){
+      if(!here() || !part.items.length) return;
+      var ids = part.items.map(function(x){ return x.id; }).join();
+      if(ids === shown) return;
+      shown = ids;
+      paintArtistStreaming(entry, part);
+    }).then(function(r){
+      if(!here()) return;
       var ids = r && r.items ? r.items.map(function(x){ return x.id; }).join() : '';
       if(ids === shown) return;                         // nothing new
+      shown = ids;
       paintArtistStreaming(entry, r);
     });
   }
@@ -61436,6 +61504,8 @@
     function carStreamingFor(entry){
       if(!sourceOn('archive')) return [];
       var rec = nsMap()[entry.key], art = nsArtMap();
+      // Build 752: not looked for on the phone yet (or with other names): left to the car, which looks itself.
+      if(!rec || (rec.an || '') !== aliasSigFor(entry.key)) return null;
       return ((rec && rec.items) || []).map(function(it){
         var cover = it.cover || (art[it.id] && art[it.id].u) || '';
         return { id: it.id, title: nsTitle(it.title, entry.name), sub: plural(it.n, 'song', 'songs') + (it.year ? ' \u00b7 ' + it.year : ''), art: cover };
@@ -61450,6 +61520,18 @@
       return n + ':' + covers + ':' + sourceOn('archive');
     }
     window.__amplifyBuildCarLibrary = function(){ return buildCarLibrary({}); };   // for the tests
+    // Build 752: Now Streaming albums the car looked up by itself go to the artists' pages too.
+    function takeCarStreaming(){
+      if(!P.carStreaming) return Promise.resolve(0);
+      return P.carStreaming().then(function(res){
+        var all = {};
+        try{ all = JSON.parse((res && res.json) || '{}') || {}; }catch(e){ all = {}; }
+        return nsMergeFromCar(all);
+      })['catch'](function(){ return 0; });
+    }
+    takeCarStreaming();
+    window.addEventListener('amplify-car', function(){ setTimeout(takeCarStreaming, 1500); });
+    document.addEventListener('visibilitychange', function(){ if(!document.hidden) takeCarStreaming(); });
     function buildCarLibrary(artistArt){
       var playable = libraryTracks.filter(function(t){ return t.srcUri && !isBlacklisted(t); });
       var albums = buildAlbumIndex(playable);
@@ -61491,14 +61573,16 @@
         var own = albumsOf[entry.key] || [];
         var stations = compact((entry.stations || []).map(carStation));
         var streaming = carStreamingFor(entry);
-        if(!own.length && !stations.length && !streaming.length) return null;
+        if(!own.length && !stations.length && !(streaming && streaming.length)) return null;
+        var aka = artistAliasesFor(entry.key);
         return {
           key: entry.key, name: entry.name,
           art: (artistArt && artistArt[entry.key]) ||
             (own.length ? (albumArt[own[0].key] || '') : ((stations[0] && stations[0].art) || '')),
           albums: own.map(function(al){ return al.key; }),
           // Build 751 (Mark): the page's Now Streaming albums; their songs are looked up by the car side when one is opened.
-          streaming: streaming.length ? streaming : undefined,
+          streaming: streaming || undefined,
+          aka: aka.length ? aka : undefined, akaSig: aka.length ? aliasSigFor(entry.key) : undefined,
           // Their Radio's songs: just their own (build 151), only for artists that have one.
           radio: (function(){
             var ids = (entry.tracks || []).filter(function(t){ return t.srcUri && !isBlacklisted(t); }).map(favKey);

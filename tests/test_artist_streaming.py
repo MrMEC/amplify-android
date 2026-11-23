@@ -43,7 +43,7 @@ ALPHA = [
     ['s12', 'Alpha - Obscure Demos Vault', 'Alpha', '2003', 3000, 9, ['opensource_audio']],                       # nothing found anywhere: placeholder
 ]
 WORDS = ['Amber','Birch','Cedar','Dune','Ember','Fjord','Glacier','Harbor','Isle','Jade','Kestrel','Lagoon','Meadow','Nebula']
-CHARLIE = [[f'c{i}', f'Charlie - {w} Sessions Album', 'Charlie', str(1990 + i), 90000 - i, 8, ['opensource_audio']] for i, w in enumerate(WORDS)]
+CHARLIE = [[f'c{i}', f'Charlie - {w} Album', 'Charlie', str(1990 + i), 90000 - i, 8, ['opensource_audio']] for i, w in enumerate(WORDS)]
 asked = {'search': [], 'meta': [], 'wave': 0, 'deezer': [], 'upload': 0}
 import struct, zlib
 def png(rgb, w=64, h=64):
@@ -62,6 +62,7 @@ async def route2(r):
         return await r.fulfill(status=200, content_type='application/json', headers=hdr, body=json.dumps(docs(rows) if rows else {'response': {'numFound': 0, 'docs': []}}))
     if u.netloc == 'archive.org' and u.path.startswith('/metadata/'):
         i = u.path.rstrip('/').split('/')[-1]; asked['meta'].append(i)
+        if i == 'c13': await asyncio.sleep(4)   # the last of Charlie's albums answers slowly
         n = {x[0]: x[5] for x in ALPHA + CHARLIE}.get(i, 0)
         m = mp3s(n)
         if i == 's10': m['files'] += [{'name': 'Wah on B_03.png', 'format': 'PNG', 'size': '19692', 'source': 'derivative'}, {'name': 'Wah on B_03_spectrogram.png', 'format': 'Spectrogram', 'size': '275309', 'source': 'derivative'}]
@@ -121,9 +122,8 @@ async def run(b, theme, w=327, h=675, tag=''):
     check(r['subs'][0] == '20 songs · 2024', f'{T} songs and year {r["subs"]}')
     check(r['after'] and r['before'], f'{T} below Albums, directly above Genres {r["after"]} {r["before"]}')
     await pg.evaluate("document.querySelector('.artist-streaming-label').scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(800)
-    for x in (0, 400, 900, 1500):
-        await pg.evaluate(f"document.querySelector('.artist-streaming-row').scrollLeft = {x}"); await pg.wait_for_timeout(700)
-    await pg.evaluate("document.querySelector('.artist-streaming-row').scrollLeft = 0"); await pg.wait_for_timeout(500)
+    for i in range(6):
+        await pg.evaluate(f"document.querySelectorAll('.artist-streaming-row .tile')[{i}].scrollIntoView({{ block: 'center' }})"); await pg.wait_for_timeout(500)
     imgs = await pg.evaluate("""(()=>{ var o = {}; document.querySelectorAll('.artist-streaming-row .tile').forEach(function(t){ var i = t.querySelector('img'); o[t.dataset.iaid] = i ? i.getAttribute('src') : null; }); return o; })()""")
     print(imgs)
     lay = await pg.evaluate("""(()=>{ var ts = Array.from(document.querySelectorAll('.artist-streaming-row .tile')); var tops = ts.map(function(t){ return Math.round(t.getBoundingClientRect().top); }); var r = document.querySelector('.artist-streaming-row').getBoundingClientRect();
@@ -141,7 +141,13 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-bottom.png')
 
     # a long list: three rows, then Show all (build 750: up to 30)
-    await pg.evaluate("__v.open('Charlie')"); await pg.wait_for_timeout(6000)
+    deez0 = len(asked['deezer'])
+    await pg.evaluate("__v.open('Charlie')"); await pg.wait_for_timeout(2500)
+    early = await pg.evaluate("document.querySelectorAll('.artist-streaming-row .tile').length")
+    check(early >= 9 and early < 14, f'{T} albums show as they are confirmed, before the slow one answers ({early} of 14)')
+    await pg.wait_for_timeout(4500)
+    dq = [u for u in asked['deezer'][deez0:]]
+    check(not any(w in ' '.join(dq) for w in ('Jade', 'Kestrel', 'Lagoon', 'Meadow', 'Nebula')), f'{T} covers under Show all are not looked up until it is opened ({len(dq)} lookups)')
     vis_js = """(()=>{ var b = document.querySelector('.artist-streaming-row'), mo = document.querySelector('.artist-streaming-more button'); if(!b) return null; var r = b.getBoundingClientRect(); var ts = Array.from(b.querySelectorAll('.tile'));
       return { n: ts.length, shown: ts.filter(function(t){ return t.getBoundingClientRect().bottom <= r.bottom + 1; }).length, btn: mo ? mo.textContent : null, mh: b.style.maxHeight }; })()"""
     vis = await pg.evaluate(vis_js)
@@ -153,6 +159,8 @@ async def run(b, theme, w=327, h=675, tag=''):
     await pg.evaluate("document.querySelector('.artist-streaming-more button').click()"); await pg.wait_for_timeout(900)
     vis2 = await pg.evaluate("(()=>{ var b = document.querySelector('.artist-streaming-row'), r = b.getBoundingClientRect(); var ts = Array.from(b.querySelectorAll('.tile')); return { shown: ts.filter(function(t){ return t.getBoundingClientRect().bottom <= r.bottom + 1; }).length, btn: document.querySelector('.artist-streaming-more button').textContent }; })()")
     check(vis2['shown'] == 14 and vis2['btn'] == 'Show less', f'{T} Show all reveals every album {vis2}')
+    await pg.evaluate("document.querySelectorAll('.artist-streaming-row .tile')[12].scrollIntoView({ block: 'center' })"); await pg.wait_for_timeout(1500)
+    check(any('Meadow' in u for u in asked['deezer'][deez0:]), f'{T} opening Show all looks their covers up')
     await pg.screenshot(path=f'{shots}/artstream-{theme}{tag}-expanded.png')
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
 
@@ -165,6 +173,11 @@ async def run(b, theme, w=327, h=675, tag=''):
     cart = {x['id']: x['art'] for x in car or []}
     check(cart.get('s10') == 'https://cdn.deezer.test/fn.png' and cart.get('s11', '').startswith('https://archive.org/download/s11/') and cart.get('s1') == '' and cart.get('s12') == '', f'{T} car covers: real art or none, never the waveform {cart}')
     check(not any('services/img' in v for v in cart.values()), f'{T} no waveform url sent to the car')
+    car2 = await pg.evaluate("__t.ev(`(function(){ var l = window.__amplifyBuildCarLibrary(); l = JSON.parse(JSON.stringify(l)); var a = l.artists.filter(function(x){ return x.name === 'Delta'; })[0]; return a ? ('streaming' in a ? 'sent' : 'omitted') : 'none'; })()`)")
+    check(car2 == 'omitted', f'{T} an artist not yet looked up is left to the car to look up {car2}')
+    took = await pg.evaluate("""__t.ev(`nsMergeFromCar({ delta: { ts: Date.now(), an: '', items: [{ id: 'd1', title: 'Delta - Car Found Album', creator: 'Delta', year: '2001', n: 11, cover: '', found: 'https://cdn.deezer.test/fn.png' }] } })`)""")
+    dm = await pg.evaluate("__t.ev(`JSON.stringify([nsMap().delta && nsMap().delta.items.map(function(x){ return x.id; }), nsArtMap().d1 && nsArtMap().d1.u])`)")
+    check(took == 1 and dm == '[["d1"],"https://cdn.deezer.test/fn.png"]', f'{T} what the car found is kept for the artist page {took} {dm}')
     # kept: reopening is instant and doesn't ask again
     n1 = len(asked['search'])
     await pg.evaluate("__v.open('Bravo')"); await pg.wait_for_timeout(1500)

@@ -2512,6 +2512,14 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
     pluginCall.resolve(jSObject);
   }
 
+  /** Build 752: the Now Streaming albums the car found by itself (car_streaming.json), for the app's artist pages. */
+  @PluginMethod
+  public void carStreaming(PluginCall call) {
+    JSObject r = new JSObject();
+    r.put("json", CarStreaming.readAll(getContext()).toString());
+    call.resolve(r);
+  }
+
   /** Album art for the car, uploaded by the page as base64 JPEG (see carArtKeys). */
   @PluginMethod
   public void putCarArt(PluginCall call) {

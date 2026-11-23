@@ -286,6 +286,8 @@ public class PlaybackService extends MediaLibraryService {
           this.updateButtons();
         });
     this.car = new CarLibrary(this);
+    // Build 752: an artist's Now Streaming albums found by the car itself: the open lists are redrawn.
+    this.car.onStreamingFound = () -> this.main.post(this::notifyListsChanged);
     // VLC, for videos of your own (build 159): loaded now, so a video starts without a wait.
     com.markcoleman.amplify.vlc.VlcEngine.warm(this);
     this.io.execute(
