@@ -9335,6 +9335,10 @@
               <button type="button" class="np-menu-item" id="albumAddPlaylistBtn" role="menuitem">
                 <i class="fa-solid fa-plus"></i><span>Add to Playlist</span>
               </button>
+              <!-- Build 742: a Now Streaming album: save it into the library. -->
+              <button type="button" class="np-menu-item" id="albumDownloadBtn" role="menuitem" hidden>
+                <svg class="menu-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg><span>Download to Library</span>
+              </button>
               <button type="button" class="np-menu-item" id="albumArtEditBtn" role="menuitem">
                 <i class="fa-solid fa-pen"></i><span>Edit Album Cover</span>
               </button>
@@ -11298,6 +11302,10 @@
     <i class="fa-solid fa-plus"></i><span>Add to Playlist</span>
   </button>
   <!-- Build 240: a library song's Info & Tags, from its row too. -->
+  <!-- Build 742: an archive.org song: save just this song into the library. -->
+  <button type="button" class="np-menu-item" id="rowMenuIaDl" role="menuitem" style="display:none;">
+    <svg class="menu-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg><span>Download to Library</span>
+  </button>
   <button type="button" class="np-menu-item" id="rowMenuTags" role="menuitem" style="display:none;">
     <svg class="menu-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.2 6.2a1.4 1.4 0 0 1-2 0z"/><path d="M8 11.5h5M8 14.5h3"/></svg><span>Info &amp; Tags</span>
   </button>
@@ -49279,6 +49287,9 @@
     // same MusicBrainz suggestions. Not offered for "Singles": untagged songs don't share a
     // cover (see customArtFor), so one set here would show nowhere.
     var tagged = album.tracks.filter(function(t){ return String(t.album || '').trim(); })[0];
+    var dlBtn = document.getElementById('albumDownloadBtn');
+    dlBtn.hidden = !album.stream || !archiveDlPlugin();
+    dlBtn.onclick = function(){ closeAlbumMenu(); if(album.stream) downloadArchiveItem(album.item); };
     albumArtEditBtn.hidden = !tagged || !!album.stream;
     albumTagsBtn.hidden = !tagged || !!album.stream || !album.tracks.every(isLocalTrack);
     albumTagsBtn.onclick = function(){ closeAlbumMenu(); openAlbumTagSheet(album); };
@@ -50982,6 +50993,7 @@
     rowMenuAddChannel.style.display = rowMenuOnAddChannel ? '' : 'none';
     rowMenuRemoveLabel.textContent = (opts && opts.removeLabel) || 'Remove';
     rowMenuTags.style.display = tracks.length === 1 && isLocalTrack(tracks[0]) ? '' : 'none';
+    rowMenuIaDl.style.display = tracks.length === 1 && archiveSongItem(tracks[0]) && archiveDlPlugin() ? '' : 'none';
     rowMenuThumb.style.display = tracks.length === 1 && tracks[0] && tracks[0].videoKind === 'music' && tracks[0].uri && thumbPlugin() ? '' : 'none';
     rowMenuCover.style.display = tracks.length === 1 && isFindableStation(tracks[0]) ? '' : 'none';
     rowMenu._anchor = anchor;
@@ -51054,6 +51066,26 @@
     e.stopPropagation();
     var t = rowMenuTracks; closeRowMenu();
     if(t) queueAddToEnd(t);
+  });
+  var rowMenuIaDl = document.getElementById('rowMenuIaDl');
+  // The download item for one archive.org song: its item plus the one file.
+  function archiveSongItem(t){
+    var g = String((t && t.guid) || '');
+    if(g.indexOf('ia:') !== 0 || t.archiveVideo) return null;
+    var i = g.indexOf('/'); if(i < 0) return null;
+    var id = g.slice(3, i), file = g.slice(i + 1);
+    if(!id || !file) return null;
+    return { id: id, only: file, dlKey: id + '|' + file, title: t.name || file, creator: t.artistName || '' };
+  }
+  rowMenuIaDl.addEventListener('click', function(e){
+    e.stopPropagation();
+    var t = rowMenuTracks && rowMenuTracks[0]; closeRowMenu();
+    var it = t && archiveSongItem(t);
+    if(!it) return;
+    // The item's year/title for the folder name come from archive.org's own record of the item.
+    var al = streamAlbums['stream:' + it.id];
+    if(al){ it.year = al.year; it.itemTitle = al.item.title; it.creator = al.item.creator || it.creator; }
+    downloadArchiveItem(it);
   });
   var rowMenuTags = document.getElementById('rowMenuTags');
   rowMenuTags.addEventListener('click', function(e){
@@ -54919,6 +54951,8 @@
     var year = String(item.year || first(md.year) || first(md.date) || '').slice(0, 4);
     if(!/^\d{4}$/.test(year)) year = '';
     var list = archivePlayables(meta, item);
+    // Build 742: item.only names one song's file (a song's own Download); the cover still comes along.
+    if(item.only) list = list.filter(function(ep){ return ep.guid === 'ia:' + item.id + '/' + item.only; });
     if(!list.length) return null;
     var video = !!list[0].isVideo;
     function fileOf(ep){ return byName[String(ep.guid || '').slice(('ia:' + item.id + '/').length)] || {}; }
@@ -54987,21 +55021,22 @@
         onClose: function(){ if(!picked) resolve(null); }, actions: [{ label: 'Cancel', run: function(){ resolve(null); } }] });
     });
   }
+  function dlKey(item){ return item.dlKey || item.id; }   // a single song downloads under its own key
   function downloadArchiveItem(item){
     var P = archiveDlPlugin();
     if(!P){ setStatus('Downloading works in the Android app.', true); return; }
-    var st = archiveDl[item.id];
+    var st = archiveDl[dlKey(item)];
     if(st && st.state === 'working'){ showArchiveDlProgress(item); return; }
     if(st && st.state === 'preparing') return;
-    archiveDl[item.id] = { state: 'preparing', pct: 0, title: item.title };
-    function reset(){ delete archiveDl[item.id]; paintArchiveDlButtons(item.id); }
+    archiveDl[dlKey(item)] = { state: 'preparing', pct: 0, title: item.title };
+    function reset(){ delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item)); }
     extJson('https://archive.org/metadata/' + encodeURIComponent(item.id), { 'Accept': 'application/json' }).then(function(meta){
       var plan = archiveDlPlan(meta, item);
       if(!plan){ reset(); showNotice({ kind: 'error', message: 'There’s nothing in this item Amplify can play, so there’s nothing to download.' }); return; }
       return archiveDlFolder(plan.kind).then(function(folder){
         if(!folder){ reset(); return; }
-        archiveDl[item.id].plan = plan; archiveDl[item.id].folder = folder;
-        archiveDl[item.id].state = 'working';
+        archiveDl[dlKey(item)].plan = plan; archiveDl[dlKey(item)].folder = folder;
+        archiveDl[dlKey(item)].state = 'working';
         showArchiveDlProgress(item);
         archiveDlQueue = archiveDlQueue.then(function(){ return runArchiveDownload(P, item, plan, folder); }, function(){ return runArchiveDownload(P, item, plan, folder); });
       });
@@ -55013,18 +55048,18 @@
   // The progress window: the item, a bar, which file; Hide keeps it going, Cancel stops it.
   var archiveDlNotice = { seq: 0, id: '' };
   function showArchiveDlProgress(item){
-    var st = archiveDl[item.id];
+    var st = archiveDl[dlKey(item)];
     if(!st) return;
     var box = document.createElement('div'); box.className = 'ia-dl-box';
     var name = document.createElement('p'); name.className = 'ia-dl-name'; name.textContent = item.title; box.appendChild(name);
     var bar = document.createElement('div'); bar.className = 'ia-dl-bar'; var fill = document.createElement('i'); bar.appendChild(fill); box.appendChild(bar);
     var line = document.createElement('p'); line.className = 'ia-dl-line'; box.appendChild(line);
     st.ui = { fill: fill, line: line };
-    archiveDlPaint(item.id);
-    archiveDlNotice.id = item.id;
+    archiveDlPaint(dlKey(item));
+    archiveDlNotice.id = dlKey(item);
     archiveDlNotice.seq = showNotice({ kind: 'working', title: 'Downloading to your library', message: box, autoClose: false,
-      onClose: function(){ if(archiveDl[item.id]) archiveDl[item.id].ui = null; },
-      actions: [{ label: 'Cancel', run: function(){ var P = archiveDlPlugin(); if(P) P.cancelDownload({ id: item.id }); if(archiveDl[item.id]) archiveDl[item.id].cancelled = true; } }, { label: 'Hide', primary: true }] });
+      onClose: function(){ if(archiveDl[dlKey(item)]) archiveDl[dlKey(item)].ui = null; },
+      actions: [{ label: 'Cancel', run: function(){ var P = archiveDlPlugin(); if(P) P.cancelDownload({ id: dlKey(item) }); if(archiveDl[dlKey(item)]) archiveDl[dlKey(item)].cancelled = true; } }, { label: 'Hide', primary: true }] });
   }
   function archiveDlPaint(id){
     var st = archiveDl[id];
@@ -55053,22 +55088,22 @@
   }
   function runArchiveDownload(P, item, plan, folder){
     listenArchiveDl(P);
-    var st = archiveDl[item.id];
-    if(!st || st.cancelled){ delete archiveDl[item.id]; paintArchiveDlButtons(item.id); return Promise.resolve(); }
+    var st = archiveDl[dlKey(item)];
+    if(!st || st.cancelled){ delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item)); return Promise.resolve(); }
     function go(){
-      return P.downloadToFolder({ id: item.id, tree: folder.tree, path: plan.path, files: plan.files.map(function(f){ return { url: f.url, name: f.name, size: f.size }; }) });
+      return P.downloadToFolder({ id: dlKey(item), tree: folder.tree, path: plan.path, files: plan.files.map(function(f){ return { url: f.url, name: f.name, size: f.size }; }) });
     }
     function finish(res){
-      if(archiveDlNotice.id === item.id) closeNotice(archiveDlNotice.seq);
+      if(archiveDlNotice.id === dlKey(item)) closeNotice(archiveDlNotice.seq);
       var got = (res && res.files) || [], failed = (res && res.failed) || [];
       var media = got.filter(function(f){ return !/^image\//.test(f.type || ''); });
       if(!media.length){
-        delete archiveDl[item.id]; paintArchiveDlButtons(item.id);
+        delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item));
         showNotice({ kind: 'error', title: 'Nothing was downloaded', message: failed.length ? failed[0].name + ': ' + failed[0].why : 'archive.org didn’t send the files.', autoClose: false });
         return;
       }
-      archiveDl[item.id] = { state: 'done', pct: 100 };
-      paintArchiveDlButtons(item.id);
+      archiveDl[dlKey(item)] = { state: 'done', pct: 100 };
+      paintArchiveDlButtons(dlKey(item));
       var note = failed.length ? ' ' + failed.length + (failed.length === 1 ? ' file' : ' files') + ' couldn’t be downloaded.' : '';
       if(plan.kind === 'video'){
         if(!videoFolders.some(function(f){ return f.treeUri === folder.tree; })) return;
@@ -55082,21 +55117,21 @@
       if(err && err.code === 'NO_WRITE'){
         showNotice({ kind: 'info', title: 'Allow Amplify to save here',
           message: 'Amplify needs your permission to add files to “' + folder.name + '”. Tap Allow, then choose that folder and tap Use this folder.',
-          autoClose: false, actions: [{ label: 'Not Now', run: function(){ delete archiveDl[item.id]; paintArchiveDlButtons(item.id); } }, { label: 'Allow', primary: true, run: function(){
+          autoClose: false, actions: [{ label: 'Not Now', run: function(){ delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item)); } }, { label: 'Allow', primary: true, run: function(){
             askFolderWrite(folder.tree).then(function(r){
               if(r !== 'ok'){
-                delete archiveDl[item.id]; paintArchiveDlButtons(item.id);
+                delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item));
                 showNotice({ kind: 'error', message: r === 'other' ? 'That was a different folder. Choose “' + folder.name + '”.' : 'Permission wasn’t given, so nothing was downloaded.' });
                 return;
               }
               showArchiveDlProgress(item);
               archiveDlQueue = archiveDlQueue.then(function(){ return go().then(finish, fail); });
-            }, function(){ delete archiveDl[item.id]; paintArchiveDlButtons(item.id); });
+            }, function(){ delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item)); });
           } }] });
         return;
       }
-      delete archiveDl[item.id]; paintArchiveDlButtons(item.id);
-      if(archiveDlNotice.id === item.id) closeNotice(archiveDlNotice.seq);
+      delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item));
+      if(archiveDlNotice.id === dlKey(item)) closeNotice(archiveDlNotice.seq);
       if(err && err.code === 'CANCELLED'){ showNotice({ kind: 'info', message: 'Download cancelled. Nothing was kept.' }); return; }
       showNotice({ kind: 'error', title: 'The download stopped', message: (err && err.message) || 'Something went wrong.', autoClose: false });
     }
