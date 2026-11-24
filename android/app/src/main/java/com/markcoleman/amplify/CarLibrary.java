@@ -782,7 +782,80 @@ final class CarLibrary {
   // car, those can be days old, so when they are more than half an hour old the newest
   // episode of every followed show is looked up here (Apple's podcast directory, the same
   // place the app gets them) and Latest, and each category, are rebuilt from that.
-  static final long LATEST_STALE_MS = 30L * 60L * 1000L;
+  static final long LATEST_STALE_MS = 15L * 60L * 1000L;
+  // Build 760 (Mark): the car reads the shows' own RSS feeds (PodcastFeeds: the same read the app
+  // and the hourly background refresh use), not Apple's directory, which trails the feeds by hours.
+  // When the saved read is older than this, the car reads the feeds again itself.
+  static final long FEEDS_STALE_MS = 15L * 60L * 1000L;
+
+  /** The saved feed read, read again first when it is old (call off the main thread). */
+  private JSONObject freshFeeds() {
+    JSONObject f = PodcastFeeds.read(ctx);
+    if (System.currentTimeMillis() - f.optLong("at", 0L) > FEEDS_STALE_MS) {
+      try {
+        f = PodcastFeeds.refreshAll(ctx);
+      } catch (Exception ignored) {
+      }
+    }
+    return f;
+  }
+
+  /** A followed show's episodes from the feed read, newest first ([] when its feed wasn't read). */
+  private static List<JSONObject> feedEpisodesOf(JSONObject feeds, String cid) {
+    List<JSONObject> out = new ArrayList<>();
+    JSONObject shows = feeds == null ? null : feeds.optJSONObject("shows");
+    JSONObject sh = shows == null ? null : shows.optJSONObject(cid);
+    JSONArray eps = sh == null ? null : sh.optJSONArray("eps");
+    if (eps == null) return out;
+    for (int i = 0; i < eps.length(); i++) {
+      JSONObject x = eps.optJSONObject(i);
+      if (x != null && !x.optString("u").isEmpty() && !x.optString("g").isEmpty()) out.add(x);
+    }
+    Collections.sort(out, (a, b) -> Long.compare(parseIsoMs(b.optString("d")), parseIsoMs(a.optString("d"))));
+    return out;
+  }
+
+  /** One feed episode (the page's slim form: g n d t u f s v) as the car's episode item. */
+  private static JSONObject feedEpisodeItem(JSONObject x, String cid, JSONObject show, JSONObject progress) {
+    try {
+      String guid = x.optString("g"), epUrl = x.optString("u");
+      String art = x.optString("f", "");
+      if (art.isEmpty()) art = show == null ? "" : show.optString("art");
+      String showName = show == null ? "" : show.optString("title");
+      double dur = x.optDouble("t", 0);
+      JSONObject rec = new JSONObject();
+      rec.put("guid", guid);
+      rec.put("collectionId", cid.matches("\\d+") ? (Object) Long.valueOf(cid) : cid);
+      rec.put("collectionName", showName);
+      rec.put("artistName", show == null ? "" : show.optString("sub"));
+      rec.put("trackName", x.optString("n", "Untitled episode"));
+      rec.put("artworkUrl", art);
+      rec.put("releaseDate", x.optString("d"));
+      rec.put("durationSec", dur);
+      rec.put("episodeUrl", epUrl);
+      rec.put("description", x.optString("s", ""));
+      rec.put("isVideo", x.optInt("v", 0) == 1);
+      JSONObject e = new JSONObject();
+      e.put("t", "episode");
+      e.put("k", "podcast:" + guid);
+      e.put("guid", guid);
+      e.put("title", x.optString("n", "Untitled episode"));
+      e.put("sub", showName);
+      e.put("art", art);
+      e.put("url", epUrl);
+      e.put("dur", dur);
+      JSONObject pr = progress == null ? null : progress.optJSONObject(guid);
+      if (pr != null) {
+        e.put("pos", pr.optDouble("positionSec", 0));
+        e.put("done", pr.optBoolean("completed", false));
+      }
+      e.put("rec", rec);
+      e.put("_ms", parseIsoMs(x.optString("d")));
+      return e;
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
   private volatile List<JSONObject> freshLatest = null;
   private volatile long freshLatestAt = 0L;
   private final Object latestLock = new Object();
@@ -799,6 +872,8 @@ final class CarLibrary {
   boolean latestStale() {
     if (arrayOf(catalogLists(), "shows").isEmpty()) return false;
     long newest = Math.max(catalogAt(), freshLatestAt);
+    // Build 760: also when the feeds were read (in the background) after the lists were made.
+    if (PodcastFeeds.read(ctx).optLong("at", 0L) > newest) return true;
     return System.currentTimeMillis() - newest > LATEST_STALE_MS;
   }
 
@@ -839,16 +914,26 @@ final class CarLibrary {
       List<JSONObject> old = arrayOf(catalogLists(), "podLatest");
       if (shows.isEmpty()) return false;
       final JSONObject progress = CarProgress.readAll(ctx);
+      // Each show's newest episode from its own feed (build 760); Apple's directory only for a
+      // show whose feed couldn't be read.
+      JSONObject feeds = freshFeeds();
+      Map<String, JSONObject> byShow = new LinkedHashMap<>();
+      int got = 0;
       List<Future<JSONObject>> jobs = new ArrayList<>();
       for (JSONObject sh : shows) {
         final String cid = sh.optString("cid");
         final JSONObject show = sh;
         if (cid.isEmpty()) continue;
+        List<JSONObject> eps = feedEpisodesOf(feeds, cid);
+        JSONObject e = eps.isEmpty() ? null : feedEpisodeItem(eps.get(0), cid, show, progress);
+        if (e != null) {
+          byShow.put(cid, e);
+          got++;
+          continue;
+        }
         jobs.add(pool.submit(() -> latestEpisodeOf(cid, show, progress)));
       }
       long deadline = System.currentTimeMillis() + 20000L;
-      Map<String, JSONObject> byShow = new LinkedHashMap<>();
-      int got = 0;
       for (Future<JSONObject> f : jobs) {
         try {
           JSONObject e = f.get(Math.max(1L, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
@@ -2577,6 +2662,31 @@ final class CarLibrary {
   }
 
   private List<JSONObject> showEpisodes(String cid) {
+    // Build 760: a followed show's episodes come from its own feed, read again when old.
+    JSONObject followed = null;
+    for (JSONObject sh : arrayOf(catalogLists(), "shows")) {
+      if (cid.equals(sh.optString("cid"))) {
+        followed = sh;
+        break;
+      }
+    }
+    if (followed != null) {
+      // The saved read only: the background refresh (maybeRefreshLatest) reads the feeds again and
+      // tells the car its lists changed, so a browse never waits on the network here.
+      List<JSONObject> eps = feedEpisodesOf(PodcastFeeds.read(ctx), cid);
+      if (!eps.isEmpty()) {
+        JSONObject progress = CarProgress.readAll(ctx);
+        List<JSONObject> fromFeed = new ArrayList<>();
+        for (JSONObject x : eps) {
+          if (x.optInt("v", 0) == 1) continue; // video episodes aren't played in the car
+          JSONObject e = feedEpisodeItem(x, cid, followed, progress);
+          if (e == null) continue;
+          e.remove("_ms");
+          fromFeed.add(e);
+        }
+        if (!fromFeed.isEmpty()) return fromFeed;
+      }
+    }
     CachedList c = netCache.get("show:" + cid);
     if (c != null && c.fresh()) return c.items;
     List<JSONObject> out = new ArrayList<>();
