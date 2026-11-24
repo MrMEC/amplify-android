@@ -25203,8 +25203,11 @@
       if(document.hidden || Date.now() < featHoldUntil || !onHomeView || !track.isConnected) return;
       var r = track.getBoundingClientRect();
       if(r.bottom < 0 || r.top > window.innerHeight) return;   // off screen: it waits
-      var w = track.clientWidth || 1, n = track.children.length, at = Math.round(track.scrollLeft / w);
-      track.scrollTo({ left: ((at + 1) % n) * w, behavior: 'smooth' });
+      // Build 759 (Mark): always forward. After the last card comes a copy of the first; once it is
+      // reached the track jumps (unseen) back to the real first card, so the turning never rewinds.
+      var w = track.clientWidth || 1, n = track.querySelectorAll('.fh-slide:not(.fh-clone)').length, at = Math.round(track.scrollLeft / w);
+      if(at >= n){ track.scrollLeft = 0; at = 0; }
+      track.scrollTo({ left: (at + 1) * w, behavior: 'smooth' });
     }, FEAT_ROTATE_MS);
   }
   function renderFeaturedHome(){
@@ -25221,6 +25224,12 @@
     track.className = 'fh-track';
     track.setAttribute('aria-roledescription', 'carousel');
     cards.forEach(function(c){ track.appendChild(featCardEl(c)); });
+    if(cards.length > 1){
+      var clone = featCardEl(cards[0]);
+      clone.classList.add('fh-clone'); clone.setAttribute('aria-hidden', 'true'); clone.tabIndex = -1;
+      Array.prototype.forEach.call(clone.querySelectorAll('button'), function(b){ b.tabIndex = -1; });
+      track.appendChild(clone);
+    }
     featuredHomeEl.appendChild(track);
     if(cards.length > 1){
       var dots = document.createElement('div');
@@ -25232,16 +25241,23 @@
         dots.appendChild(d);
       });
       featuredHomeEl.appendChild(dots);
-      var raf = 0;
+      var raf = 0, settle = 0;
+      // On the copy of the first card (turned to, or swiped to), the track settles on the real one.
+      function loopBack(){
+        var w = track.clientWidth || 1;
+        if(Math.round(track.scrollLeft / w) >= cards.length) track.scrollLeft = 0;
+      }
       track.addEventListener('scroll', function(){
+        clearTimeout(settle); settle = setTimeout(loopBack, 180);
         if(raf) return;
         raf = requestAnimationFrame(function(){
           raf = 0;
-          var at = Math.round(track.scrollLeft / (track.clientWidth || 1));
+          var at = Math.round(track.scrollLeft / (track.clientWidth || 1)) % cards.length;
           Array.prototype.forEach.call(dots.children, function(d, i){ d.classList.toggle('on', i === at); });
           featuredHomeEl.dataset.id = cards[at] ? cards[at].id : '';
         });
       }, { passive: true });
+      if('onscrollend' in window) track.addEventListener('scrollend', loopBack);
       // A finger (or a mouse) on the cards holds them still for a while.
       ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(function(ev){ track.addEventListener(ev, function(){ featHoldUntil = Date.now() + 9000; }, { passive: true }); });
     }

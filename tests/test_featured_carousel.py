@@ -121,7 +121,7 @@ async def run(b, theme, w=327, h=675):
     seed = SEED.replace('%TOP%', durl((200, 60, 60))).replace('%LOGO%', durl((240, 240, 240), 64, 64)).replace('%MOVIE%', durl((40, 90, 160), 60, 90)).replace('%SHOW%', durl((30, 140, 90), 60, 90)).replace('%MV%', durl((150, 50, 160)))
     await pg.evaluate("document.querySelector('.mobile-nav-btn[data-nav=home]').click()"); await pg.wait_for_timeout(1500)
     await pg.evaluate("(s) => __t.ev(s)", seed); await pg.wait_for_timeout(800)
-    cards = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-slide')).map(function(c){ return [c.dataset.fid, (c.querySelector('.fh-eyebrow') || {}).textContent || '', c.querySelector('.fh-title').textContent, c.querySelector('.fh-sub').textContent, !!c.querySelector('.fh-bg') && getComputedStyle(c.querySelector('.fh-bg')).backgroundImage.slice(0, 20)]; })")
+    cards = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-slide:not(.fh-clone)')).map(function(c){ return [c.dataset.fid, (c.querySelector('.fh-eyebrow') || {}).textContent || '', c.querySelector('.fh-title').textContent, c.querySelector('.fh-sub').textContent, !!c.querySelector('.fh-bg') && getComputedStyle(c.querySelector('.fh-bg')).backgroundImage.slice(0, 20)]; })")
     for c in cards: print(c)
     ids = [c[0] for c in cards]
     check(ids[:1] == ['season:thanksgiving'] or 'season' not in ids[0], f'{T} the season (if on today) comes first {ids}')
@@ -146,6 +146,20 @@ async def run(b, theme, w=327, h=675):
     on = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-dot')).findIndex(function(d){ return d.classList.contains('on'); })")
     n = len(cards)
     check(at == (start + 1) % n and on == at, f'{T} it turns to the next card by itself ({start} -> card {at}, dot {on})')
+    # build 759: from the last card it carries on forward to the first (no rewind)
+    await pg.evaluate("__t.ev('featStop()')")
+    await pg.evaluate(f"(()=>{{ var t = document.querySelector('#featuredHome .fh-track'); t.scrollLeft = {n - 1} * t.clientWidth; }})()"); await pg.wait_for_timeout(1200)
+    await pg.evaluate("__t.ev('featHoldUntil = 0; featStart()')")
+    pos = []
+    for _ in range(26):
+        await pg.wait_for_timeout(300)
+        pos.append(await pg.evaluate("(()=>{ var t = document.querySelector('#featuredHome .fh-track'); return Math.round(t.scrollLeft / t.clientWidth * 100) / 100; })()"))
+    print('WRAP', pos)
+    on0 = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-dot')).findIndex(function(d){ return d.classList.contains('on'); })")
+    mid = [p for p in pos if n - 1 < p < n]
+    back = [p for p in pos if 0 < p < n - 1.05]
+    check(pos[-1] == 0 and on0 == 0 and mid and not back, f'{T} last card -> first card, moving forward (no rewind across the others) dot {on0}')
+    await pg.screenshot(path=f'{shots}/feat-{theme}-{w}-wrap.png')
     # a tap opens the section: Movies
     await pg.evaluate("document.querySelector('#featuredHome .fh-slide[data-fid=movies]').click()"); await pg.wait_for_timeout(1200)
     tab = await pg.evaluate("__t.ev('videoTab')")
@@ -160,7 +174,7 @@ async def run(b, theme, w=327, h=675):
     await pg.screenshot(path=f'{shots}/feat-{theme}-{w}-settings2.png')
     await pg.select_option('.fe-select[data-fid=zen]', 'off'); await pg.wait_for_timeout(300)
     await pg.evaluate("__t.ev('closeSettings()')"); await pg.wait_for_timeout(600)
-    ids2 = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-slide')).map(function(c){ return c.dataset.fid; })")
+    ids2 = await pg.evaluate("Array.from(document.querySelectorAll('#featuredHome .fh-slide:not(.fh-clone)')).map(function(c){ return c.dataset.fid; })")
     check('zen' not in ids2 and 'genre' in ids2, f'{T} Zen off: its card goes {ids2}')
     kept = await pg.evaluate("localStorage.getItem('amplifyFeaturedExtras')")
     check('"zen":false' in kept, f'{T} the switch is kept {kept}')
