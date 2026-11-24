@@ -2019,6 +2019,21 @@
   .fh-play svg{ width:20px; height:20px; margin-left:2px; }
   .fh-more{ position:absolute; top:4px; right:6px; width:30px; height:30px; border:0; border-radius:50%; background:rgba(0,0,0,.18); color:#fff; padding:0; display:flex; align-items:center; justify-content:center; cursor:pointer; }
   .fh-more svg{ width:16px; height:16px; }
+  /* Build 758 (Mark): Featured turns: one card at a time, sideways, with dots under it. */
+  .fh-track{ display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; gap:0; border-radius:var(--r-card, 18px); overscroll-behavior-x:contain; }
+  .fh-track::-webkit-scrollbar{ display:none; }
+  .fh-track > .fh-card{ flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always; min-height:120px; }
+  .fh-bg{ position:absolute; inset:0; z-index:-2; background-size:cover; background-position:center 30%; }
+  .fh-card.has-art{ background:#15171c; }
+  /* A channel logo: crisp in a rounded badge by the words, over a blurred, darkened copy of itself. */
+  .fh-card.fh-art-logo .fh-bg{ inset:-24px; filter:blur(18px) brightness(.55) saturate(1.3); }
+  .fh-card.fh-art-logo{ background:linear-gradient(120deg, #1d2129, #3a404c); }
+  .fh-logo{ position:relative; flex:0 0 64px; width:64px; height:64px; border-radius:14px; background:#fff center/contain no-repeat; box-shadow:0 4px 14px rgba(0,0,0,.35); }
+  .fh-genre-icon{ stroke:rgba(255,255,255,.2); stroke-width:1.2; }
+  .fh-dots{ display:flex; justify-content:center; gap:6px; margin-top:10px; }
+  .fh-dot{ width:6px; height:6px; padding:0; border:0; border-radius:3px; background:var(--text-dim); opacity:.45; cursor:pointer; transition:width .25s, opacity .25s, background-color .25s; }
+  .fh-dot.on{ width:18px; opacity:1; background:var(--accent); }
+  .fe-head{ border-bottom:0; padding-bottom:0; }
   .season-list{ display:flex; flex-direction:column; gap:2px; margin:6px 0 10px; width:100%; }
   .season-row{ display:flex; align-items:center; gap:12px; width:100%; padding:10px 0; background:none; border:0; border-bottom:1px solid var(--border); color:var(--text); font:inherit; text-align:left; cursor:pointer; }
   .season-row:last-child{ border-bottom:0; }
@@ -7629,6 +7644,20 @@
   }
   /* The categories. */
   .set-home{ display:flex; flex-direction:column; }
+  /* Build 758 (Mark): Search settings. */
+  .set-home .set-search{ margin:4px 0 14px; }
+  .set-home.searching > .set-cat{ display:none; }
+  .set-search-results{ display:flex; flex-direction:column; }
+  .set-search-results[hidden]{ display:none; }
+  .set-search-hit{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:12px 2px; background:none; border:0; border-bottom:1px solid var(--border); color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .set-search-hit:last-child{ border-bottom:0; }
+  .ssh-name{ font-size:16px; font-weight:600; }
+  .ssh-path{ font-size:12px; font-weight:600; color:var(--accent); }
+  .ssh-desc{ font-size:13px; color:var(--text-dim); line-height:1.35; }
+  .ssh-desc[hidden]{ display:none; }
+  .set-search-none{ padding:18px 2px; color:var(--text-dim); font-size:14px; }
+  .settings-row.set-hit{ animation:setHit 2.2s ease; border-radius:10px; }
+  @keyframes setHit{ 0%, 35%{ background:color-mix(in srgb, var(--accent) 22%, transparent); } 100%{ background:transparent; } }
   .set-home[hidden], .set-page[hidden], .set-cat[hidden], .set-sub[hidden]{ display:none !important; }
   .set-cat{
     display:flex; align-items:center; gap:14px; width:100%; padding:14px 0; margin:0;
@@ -9887,6 +9916,13 @@
     <h2 class="settings-title" id="settingsTitle">Settings</h2>
 
     <nav class="set-home" id="setHome" aria-label="Settings categories">
+      <!-- Build 758 (Mark): a filter box that finds any setting by its name or description. -->
+      <div class="sec-filter set-search" role="search">
+        <i class="fa-solid fa-magnifying-glass sf-ico" aria-hidden="true"></i>
+        <input type="search" id="setSearchInput" placeholder="Search settings" aria-label="Search settings" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+        <button type="button" class="sf-clear" id="setSearchClear" aria-label="Clear" title="Clear" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+      <div class="set-search-results" id="setSearchResults" hidden></div>
       <button type="button" class="set-cat" data-set-cat="appearance">
         <span class="set-cat-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.1 0 1.7-.7 1.7-1.6 0-1.2-1.1-1.5-1.1-2.6 0-.9.7-1.5 1.6-1.5h2.1a4.2 4.2 0 0 0 4.2-4.2c0-4-3.8-7.1-8.5-7.1z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.4" cy="7.4" r="1.1"/><circle cx="15" cy="7.7" r="1.1"/></svg></span>
         <span class="set-cat-text"><span class="set-cat-name">Appearance</span><span class="set-cat-sub">Theme, colors, sizes, fonts, shape, Home</span></span>
@@ -10431,9 +10467,12 @@
     </section>
     <section class="set-page" data-set-page="home-featured" data-set-title="Featured" data-set-parent="home" hidden>
       <div class="settings-row">
-        <div class="set-text"><span class="settings-label" id="featOnLabel">Featured on Home</span><span class="set-desc">A seasonal card under the carousel</span></div>
+        <div class="set-text"><span class="settings-label" id="featOnLabel">Featured on Home</span><span class="set-desc">Cards under the carousel that turn every few seconds</span></div>
         <select class="settings-select" id="featOnSelect" aria-labelledby="featOnLabel"><option value="on">On</option><option value="off">Off</option></select>
       </div>
+      <!-- Build 758 (Mark): what else Featured shows, each on unless switched off. -->
+      <div class="settings-row settings-row--stack fe-head"><span class="settings-label">Also feature</span><span class="set-desc">Each shows once there is something to show</span></div>
+      <div id="featExtrasRows"></div>
       <div class="settings-row settings-row--stack">
         <span class="settings-label">Seasons</span>
         <span class="set-desc">When dates overlap, the shorter season is the one shown.</span>
@@ -14070,6 +14109,77 @@
   Array.prototype.forEach.call(settingsPanelEl.querySelectorAll('#setHome .set-cat, .set-subcats .set-cat'), function(btn){
     btn.addEventListener('click', function(){ showSettingsCat(btn.getAttribute('data-set-cat')); });
   });
+  // ---------- Build 758 (Mark): Search settings ----------
+  // Every setting on every page (its name and description), and every page by its name. Each word
+  // typed has to be found (any order, case and accents ignored). A result opens its page and points
+  // the setting out.
+  var setSearchInput = document.getElementById('setSearchInput'), setSearchResults = document.getElementById('setSearchResults');
+  function setNorm(x){ x = String(x || '').toLowerCase(); try{ x = x.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }catch(e){} return x.replace(/&/g, 'and'); }
+  function setPathOf(cat){
+    var out = [], guard = 0, pg = setPageEl(cat);
+    while(pg && guard++ < 8){ out.unshift(pg.getAttribute('data-set-title') || ''); pg = pg.getAttribute('data-set-parent') ? setPageEl(pg.getAttribute('data-set-parent')) : null; }
+    return out.filter(Boolean);
+  }
+  function setSearchIndex(){
+    var out = [];
+    Array.prototype.forEach.call(settingsPanelEl.querySelectorAll('.set-page'), function(pg){
+      var cat = pg.getAttribute('data-set-page'), title = pg.getAttribute('data-set-title');
+      if(!title || cat === 'cleanuplist') return;
+      Array.prototype.forEach.call(pg.querySelectorAll('.settings-row'), function(row){
+        if(row.style.display === 'none' || row.closest('[hidden]') && row.closest('[hidden]') !== pg) return;
+        var lab = row.querySelector('.settings-label');
+        if(!lab || !lab.textContent.trim()) return;
+        var desc = row.querySelector('.set-desc');
+        out.push({ cat: cat, row: row, name: lab.textContent.trim(), desc: desc ? desc.textContent.trim() : '' });
+      });
+    });
+    Array.prototype.forEach.call(settingsPanelEl.querySelectorAll('.set-cat[data-set-cat]'), function(b){
+      if(b.hidden || b.style.display === 'none') return;
+      var cat = b.getAttribute('data-set-cat'), n = b.querySelector('.set-cat-name'), d = b.querySelector('.set-cat-sub');
+      if(n) out.push({ cat: cat, page: true, name: n.textContent.trim(), desc: d ? d.textContent.trim() : '' });
+    });
+    return out;
+  }
+  function renderSetSearch(){
+    var q = setNorm(setSearchInput.value).trim(), words = q.split(/\s+/).filter(Boolean);
+    document.getElementById('setSearchClear').hidden = !q;
+    setHomeEl.classList.toggle('searching', !!q);
+    setSearchResults.hidden = !q;
+    setSearchResults.innerHTML = '';
+    if(!q) return;
+    var hits = setSearchIndex().filter(function(x){
+      var hay = setNorm(x.name + ' ' + x.desc + ' ' + setPathOf(x.cat).join(' '));
+      return words.every(function(w){ return hay.indexOf(w) !== -1; });
+    });
+    // Names that match come before descriptions that do; pages before the settings in them.
+    hits.sort(function(a, b){
+      var an = words.every(function(w){ return setNorm(a.name).indexOf(w) !== -1; }) ? 0 : 1, bn = words.every(function(w){ return setNorm(b.name).indexOf(w) !== -1; }) ? 0 : 1;
+      return an - bn || (a.page ? 0 : 1) - (b.page ? 0 : 1);
+    });
+    if(!hits.length){ var none = document.createElement('div'); none.className = 'set-search-none'; none.textContent = 'No settings match “' + setSearchInput.value.trim() + '”'; setSearchResults.appendChild(none); return; }
+    hits.slice(0, 40).forEach(function(x){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'set-search-hit';
+      b.innerHTML = '<span class="ssh-name"></span><span class="ssh-path"></span><span class="ssh-desc"></span>';
+      b.querySelector('.ssh-name').textContent = x.name;
+      var path = x.page ? setPathOf(x.cat).slice(0, -1) : setPathOf(x.cat);
+      b.querySelector('.ssh-path').textContent = path.length ? path.join(' \u203a ') : 'Settings';
+      var d = b.querySelector('.ssh-desc'); d.textContent = x.desc; d.hidden = !x.desc;
+      b.addEventListener('click', function(){
+        showSettingsCat(x.cat);
+        if(x.row){
+          setTimeout(function(){
+            try{ x.row.scrollIntoView({ block: 'center' }); }catch(e){}
+            x.row.classList.remove('set-hit'); void x.row.offsetWidth; x.row.classList.add('set-hit');
+            setTimeout(function(){ x.row.classList.remove('set-hit'); }, 2200);
+          }, 60);
+        }
+      });
+      setSearchResults.appendChild(b);
+    });
+  }
+  setSearchInput.addEventListener('input', renderSetSearch);
+  document.getElementById('setSearchClear').addEventListener('click', function(){ setSearchInput.value = ''; renderSetSearch(); setSearchInput.focus(); });
   function openSettings(cat){
     if(typeof renderPlexSettings === 'function') renderPlexSettings();
     // Build 310: the Stations Near Me switch shows whether location is still allowed.
@@ -14078,6 +14188,7 @@
     syncSettingsCats();
     settingsOverlay.classList.add('open');
     document.body.classList.add('settings-open');
+    if(setSearchInput && setSearchInput.value){ setSearchInput.value = ''; renderSetSearch(); }   // a fresh visit starts with the list
     showSettingsCat(typeof cat === 'string' ? cat : '');
   }
   // Settings closed for good (Escape, a dialog it opened).
@@ -24912,36 +25023,232 @@
     sub.textContent = sn.blurb || '';
     sub.hidden = !sn.blurb;
   }
-  function renderFeaturedHome(){
-    if(!featuredHomeEl) return;
-    var on = featuredOn && !!onHomeView && document.body.classList.contains('home-stacked');
-    var act = on ? activeSeason() : null;
-    if(!act){ featuredHomeEl.style.display = 'none'; featuredHomeEl.innerHTML = ''; featuredHomeEl.dataset.id = ''; featuredHomeEl.dataset.sig = ''; return; }
-    var sn = act.sn, art = getCustomArtUrl('season:' + sn.id) || '';
-    var sig = [sn.id, sn.name, sn.blurb, sn.c1, sn.c2, sn.icon, sn.genre, art.length, act.range[1].getTime()].join('|');
-    featuredHomeEl.style.display = '';
-    if(featuredHomeEl.dataset.sig === sig) return;
-    featuredHomeEl.dataset.sig = sig; featuredHomeEl.dataset.id = sn.id;
-    featuredHomeEl.innerHTML = '<div class="home-section-head fh-head"><h2 class="home-heading-link" style="cursor:default">Featured</h2></div>';
+  // ---------- Build 758 (Mark): Featured is a carousel ----------
+  // The season (when one is on) and then a card for each part of the app that is switched on in
+  // Settings > Appearance > Home > Featured and has something to show: the last Zen mix, one of the
+  // most-played genres, Top 100 (this week's No. 1), Live TV (the last channel), and the last music
+  // video, movie and TV show played. A tap opens that part of the app; Play plays it. The cards turn
+  // by themselves every few seconds, and stop while a finger is on them.
+  var FEAT_EXTRAS_KEY = 'amplifyFeaturedExtras';
+  var FEAT_EXTRAS = [['zen', 'Zen'], ['genres', 'Genres'], ['top100', 'Top 100'], ['livetv', 'Live TV'], ['music', 'Music Videos'], ['movies', 'Movies'], ['shows', 'TV Shows']];
+  var featExtras = (function(){ try{ var v = JSON.parse(localStorage.getItem(FEAT_EXTRAS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }catch(e){ return {}; } })();
+  function featExtraOn(id){ return featExtras[id] !== false; }   // on unless switched off
+  function setFeatExtra(id, on){ featExtras[id] = !!on; try{ localStorage.setItem(FEAT_EXTRAS_KEY, JSON.stringify(featExtras)); }catch(e){} }
+  var FEAT_ROTATE_MS = 6500;
+  var featGenrePick = null;   // the genre shown, picked once per day from the top five
+  function featTopGenre(){
+    var sc = {}; try{ sc = recentGenreScores(); }catch(e){}
+    var played = Object.keys(sc).filter(function(g){ return sc[g] >= 60; }).sort(function(a, b){ return sc[b] - sc[a]; });
+    var top = played.slice(0, 5);
+    if(!top.length){ try{ top = topGenres().slice(0, 5); }catch(e){ top = []; } }
+    if(!top.length) return null;
+    var day = new Date().toDateString();
+    if(!featGenrePick || featGenrePick.day !== day || top.indexOf(featGenrePick.g) === -1) featGenrePick = { day: day, g: top[Math.floor(Math.random() * top.length)] };
+    return featGenrePick.g;
+  }
+  // What was last played, newest first (the carousel's history), as playable items.
+  function featPlayedItems(){
+    var out = [];
+    var mv = null;
+    try{
+      heroHistLoad().forEach(function(ref){
+        if(!ref) return;
+        var it = null;
+        if(ref.r === 'video' && /^mv:/.test(String(ref.id || ''))){
+          if(!mv){ mv = {}; var idx = musicVideoIndex(); Object.keys(idx).forEach(function(k){ idx[k].forEach(function(x){ mv[x.id] = x; }); }); }
+          it = mv[ref.id] || null;
+        } else it = heroResolve(ref);
+        if(it) out.push(it);
+      });
+    }catch(e){}
+    return out;
+  }
+  function featLastPlayed(pred){ var l = featPlayedItems(); for(var i = 0; i < l.length; i++){ if(pred(l[i])) return l[i]; } return null; }
+  function featVideoArt(it){
+    if(!it) return '';
+    try{ if(isLocalVideo(it) && it.videoKind !== 'music'){ var v = vlib().byId[it.id]; if(v) return videoPosterUrl(v); } }catch(e){}
+    return it.favicon || it.still || '';
+  }
+  function featGoVideo(tab){ return function(){ videoTab = tab; vsave(VIDEO_TAB_KEY, tab); pushView(); openVideoHome(); }; }
+  // Each card: { id, eyebrow, title, sub, art, c1, c2, icon (svg body), open(), play() }.
+  function featuredCards(){
+    var cards = [];
+    var act = activeSeason();
+    if(act){
+      var sn = act.sn;
+      cards.push({ id: 'season:' + sn.id, season: act, eyebrow: '', title: sn.name, sub: sn.blurb || '', art: getCustomArtUrl('season:' + sn.id) || '',
+        c1: sn.c1, c2: sn.c2, iconSvg: SEASON_ICONS[sn.icon] || SEASON_ICONS.star, open: function(){ seasonOpen(sn); }, play: function(){ seasonPlay(sn); } });
+    }
+    if(featExtraOn('zen')){
+      try{
+        var zr = zenRecentItems()[0];
+        if(zr){
+          var zp = zr.zenId ? zenPreset(zr.zenId) : null;
+          cards.push({ id: 'zen', eyebrow: 'Zen', title: zp ? zp.n : 'Custom mix', sub: 'Pick up your last mix', art: zenArtOf(zp || zenNowPreset()),
+            open: function(){ zenOpenScreen(zp ? zp.id : null, false); }, play: function(){ zenOpenScreen(zp ? zp.id : null, true); } });
+        }
+      }catch(e){}
+    }
+    if(featExtraOn('genres')){
+      var g = featTopGenre();
+      if(g){
+        var look = genreLook(g);
+        cards.push({ id: 'genre', eyebrow: 'Your genres', title: g, sub: look.blurb || '', art: getCustomArtUrl('genre:' + String(g).toLowerCase()) || '', c1: look.color, c2: '#111318',
+          genreIcon: g, open: function(){ openGenre(g); }, play: function(){ featPlayGenre(g); } });
+      }
+    }
+    if(featExtraOn('top100') && sourceOn('youtube') && hot100Latest){
+      try{
+        var items = hot100Items(hot100Latest), one = items[0];
+        if(one){
+          cards.push({ id: 'top100', eyebrow: 'Top 100', title: one.name, sub: 'No. 1 this week · ' + (one.artist || ''), art: songArtKnown(one.songKey) || one.favicon || '', artItem: one,
+            open: function(){ openHomeSectionPage('top100'); }, play: function(){ openChartSong(items, 0, hot100Label(one.chartDate)); } });
+        }
+      }catch(e){}
+    }
+    if(featExtraOn('livetv')){
+      try{
+        var h = channelHistory.filter(function(x){ return x && channelSourceOn(x); }).sort(function(a, b){ return (b.at || 0) - (a.at || 0); })[0];
+        if(h){
+          var st = channelToStation(findVideoChannel(h.url) || h), on = null, pic = '';
+          try{ on = epgNowItem(st); }catch(e){}
+          if(on && (on.it.im || on.it.sq)) pic = epgImg(on.it.im || on.it.sq, 640, on.it.raw);
+          cards.push({ id: 'livetv', eyebrow: 'Live TV', title: st.name || h.name || 'Live TV', sub: on && on.it.t ? 'Now: ' + on.it.t : 'Back to your last channel', art: pic || h.logo || st.favicon || '',
+            artContain: !pic, open: featGoVideo('channels'), play: function(){ startNpTarget(st); } });
+        }
+      }catch(e){}
+    }
+    var kinds = [['music', 'Music Videos', function(t){ return (isLocalVideo(t) && t.videoKind === 'music') || t.type === 'ytvideo'; }],
+                 ['movies', 'Movies', function(t){ return isLocalVideo(t) && t.videoKind === 'movie'; }],
+                 ['shows', 'TV Shows', function(t){ return isLocalVideo(t) && t.videoKind === 'episode'; }]];
+    kinds.forEach(function(k){
+      if(!featExtraOn(k[0])) return;
+      var it = featLastPlayed(k[2]);
+      if(!it) return;
+      var title = it.name || it.title || it.liveTitle || k[1], sub = '';
+      if(k[0] === 'shows'){
+        try{ var v = vlib().byId[it.id]; if(v){ var s2 = vlib().showsByKey[v.showKey]; title = (s2 && s2.title) || v.show || title; sub = 'S' + v.season + ' E' + v.episode + (v.epTitle ? ' · ' + v.epTitle : ''); } }catch(e){}
+      } else if(k[0] === 'music') sub = it.artist || it.liveArtist || 'Your last music video';
+      else sub = 'Keep watching';
+      cards.push({ id: k[0], eyebrow: k[1], title: title, sub: sub, art: featVideoArt(it), artItem: it.favicon ? null : it,
+        open: featGoVideo(k[0]), play: function(){ startNpTarget(it); } });
+    });
+    return cards;
+  }
+  function featPlayGenre(g){
+    genreStations(g).then(function(list){
+      if(list.length){ var q = list.slice(); setQueue(q, q[0], g); playStation(q[0]); return; }
+      var songs = localTracksWithTag(g);
+      if(songs.length){ var s2 = songs.slice().sort(function(){ return Math.random() - 0.5; }); playTrackInList(s2, s2[0], g); return; }
+      setStatus('No stations found for ' + g + ' right now.', true);
+    })['catch'](function(err){ setStatus((err && err.message) || 'Stations could not be reached.', true); });
+  }
+  function featCardEl(c){
     var card = document.createElement('div');
-    card.className = 'fh-card' + (art ? ' has-art' : ''); card.setAttribute('role', 'button'); card.tabIndex = 0;
-    card.setAttribute('aria-label', 'Featured: ' + sn.name);
-    card.style.setProperty('--fh-1', sn.c1 || '#2a0f3a'); card.style.setProperty('--fh-2', sn.c2 || '#d9691b');
-    if(art) card.style.backgroundImage = 'url("' + art.replace(/"/g, '%22') + '")';
-    seasonCardFill(card, sn);
-    card.querySelector('.fh-play').setAttribute('aria-label', 'Play ' + sn.name);
-    card.querySelector('.fh-play').addEventListener('click', function(e){ e.stopPropagation(); seasonPlay(sn); });
+    card.className = 'fh-card fh-slide' + (c.art ? ' has-art' : '') + (c.artContain ? ' fh-art-logo' : '');
+    card.setAttribute('role', 'button'); card.tabIndex = 0; card.dataset.fid = c.id;
+    card.setAttribute('aria-label', (c.eyebrow ? c.eyebrow + ': ' : 'Featured: ') + c.title);
+    card.style.setProperty('--fh-1', c.c1 || '#22262e'); card.style.setProperty('--fh-2', c.c2 || '#454b57');
+    var icon = c.iconSvg ? '<svg class="fh-icon" viewBox="0 0 24 24" aria-hidden="true">' + c.iconSvg + '</svg>' : (c.genreIcon ? genreIconSvg(c.genreIcon, 'fh-icon fh-genre-icon') : '');
+    card.innerHTML = (c.art ? '<span class="fh-bg"></span>' : '') + icon
+      + (c.artContain && c.art ? '<span class="fh-logo"></span>' : '')
+      + '<div class="fh-text">' + (c.eyebrow ? '<div class="fh-eyebrow"></div>' : '') + '<div class="fh-title"></div><div class="fh-sub"></div></div>'
+      + '<button type="button" class="fh-play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>'
+      + '<button type="button" class="fh-more" aria-label="More options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>';
+    if(c.eyebrow) card.querySelector('.fh-eyebrow').textContent = c.eyebrow;
+    card.querySelector('.fh-title').textContent = c.title;
+    var sub = card.querySelector('.fh-sub'); sub.textContent = c.sub || ''; sub.hidden = !c.sub;
+    var bg = card.querySelector('.fh-bg');
+    function setArt(u){ if(bg && u) bg.style.backgroundImage = 'url("' + String(u).replace(/"/g, '%22') + '")'; }
+    setArt(c.art);
+    var logo = card.querySelector('.fh-logo');
+    if(logo) logo.style.backgroundImage = 'url("' + String(c.art).replace(/"/g, '%22') + '")';
+    // Top 100's No. 1 (and a video without a still yet): its cover is fetched, then painted.
+    if(!c.art && c.artItem && c.id === 'top100'){
+      try{ requestSongArt(c.artItem, function(u){ if(u){ card.classList.add('has-art'); if(!bg){ bg = document.createElement('span'); bg.className = 'fh-bg'; card.insertBefore(bg, card.firstChild); } setArt(u); } }, null); }catch(e){}
+    }
+    var play = card.querySelector('.fh-play');
+    play.setAttribute('aria-label', 'Play ' + c.title);
+    play.addEventListener('click', function(e){ e.stopPropagation(); c.play(); });
     card.querySelector('.fh-more').addEventListener('click', function(e){
       e.stopPropagation();
-      showNotice({ kind: 'info', title: sn.name, message: 'This card is a Featured season.', stack: true, actions: [
-        { label: 'Hide until next year', primary: true, run: function(){ seasonHidden[sn.id] = act.range[1].getTime(); saveSeasonHidden(); renderFeaturedHome(); } },
-        { label: 'Edit seasons', run: function(){ openSettingsAt('home-featured'); } },
+      if(c.season){
+        var sn = c.season.sn;
+        showNotice({ kind: 'info', title: sn.name, message: 'This card is a Featured season.', stack: true, actions: [
+          { label: 'Hide until next year', primary: true, run: function(){ seasonHidden[sn.id] = c.season.range[1].getTime(); saveSeasonHidden(); featuredHomeEl.dataset.sig = ''; renderFeaturedHome(); } },
+          { label: 'Edit seasons', run: function(){ openSettingsAt('home-featured'); } },
+          { label: 'Cancel' }
+        ] });
+        return;
+      }
+      var fid = c.id === 'genre' ? 'genres' : c.id, name = (FEAT_EXTRAS.filter(function(x){ return x[0] === fid; })[0] || [0, c.eyebrow])[1];
+      showNotice({ kind: 'info', title: name, message: 'This card is part of Featured on Home.', stack: true, actions: [
+        { label: 'Stop featuring ' + name, primary: true, run: function(){ setFeatExtra(fid, false); syncFeatExtraSelects(); featuredHomeEl.dataset.sig = ''; renderFeaturedHome(); } },
+        { label: 'Featured settings', run: function(){ openSettingsAt('home-featured'); } },
         { label: 'Cancel' }
       ] });
     });
-    card.addEventListener('click', function(){ seasonOpen(sn); });
-    card.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); seasonOpen(sn); } });
-    featuredHomeEl.appendChild(card);
+    card.addEventListener('click', function(){ c.open(); });
+    card.addEventListener('keydown', function(e){ if(e.target === card && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); c.open(); } });
+    return card;
+  }
+  var featTimer = 0, featHoldUntil = 0;
+  function featStop(){ clearInterval(featTimer); featTimer = 0; }
+  function featStart(){
+    featStop();
+    var track = featuredHomeEl && featuredHomeEl.querySelector('.fh-track');
+    if(!track || track.children.length < 2) return;
+    try{ if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; }catch(e){}
+    featTimer = setInterval(function(){
+      if(document.hidden || Date.now() < featHoldUntil || !onHomeView || !track.isConnected) return;
+      var r = track.getBoundingClientRect();
+      if(r.bottom < 0 || r.top > window.innerHeight) return;   // off screen: it waits
+      var w = track.clientWidth || 1, n = track.children.length, at = Math.round(track.scrollLeft / w);
+      track.scrollTo({ left: ((at + 1) % n) * w, behavior: 'smooth' });
+    }, FEAT_ROTATE_MS);
+  }
+  function renderFeaturedHome(){
+    if(!featuredHomeEl) return;
+    var on = featuredOn && !!onHomeView && document.body.classList.contains('home-stacked');
+    var cards = on ? featuredCards() : [];
+    if(!cards.length){ featStop(); featuredHomeEl.style.display = 'none'; featuredHomeEl.innerHTML = ''; featuredHomeEl.dataset.id = ''; featuredHomeEl.dataset.sig = ''; return; }
+    var sig = cards.map(function(c){ return [c.id, c.title, c.sub, c.art, c.c1, c.c2].join('~'); }).join('|');
+    featuredHomeEl.style.display = '';
+    if(featuredHomeEl.dataset.sig === sig){ if(!featTimer) featStart(); return; }
+    featuredHomeEl.dataset.sig = sig; featuredHomeEl.dataset.id = cards[0].id;
+    featuredHomeEl.innerHTML = '<div class="home-section-head fh-head"><h2 class="home-heading-link" style="cursor:default">Featured</h2></div>';
+    var track = document.createElement('div');
+    track.className = 'fh-track';
+    track.setAttribute('aria-roledescription', 'carousel');
+    cards.forEach(function(c){ track.appendChild(featCardEl(c)); });
+    featuredHomeEl.appendChild(track);
+    if(cards.length > 1){
+      var dots = document.createElement('div');
+      dots.className = 'fh-dots';
+      cards.forEach(function(c, i){
+        var d = document.createElement('button');
+        d.type = 'button'; d.className = 'fh-dot' + (i === 0 ? ' on' : ''); d.setAttribute('aria-label', 'Show card ' + (i + 1) + ' of ' + cards.length);
+        d.addEventListener('click', function(){ featHoldUntil = Date.now() + 9000; track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' }); });
+        dots.appendChild(d);
+      });
+      featuredHomeEl.appendChild(dots);
+      var raf = 0;
+      track.addEventListener('scroll', function(){
+        if(raf) return;
+        raf = requestAnimationFrame(function(){
+          raf = 0;
+          var at = Math.round(track.scrollLeft / (track.clientWidth || 1));
+          Array.prototype.forEach.call(dots.children, function(d, i){ d.classList.toggle('on', i === at); });
+          featuredHomeEl.dataset.id = cards[at] ? cards[at].id : '';
+        });
+      }, { passive: true });
+      // A finger (or a mouse) on the cards holds them still for a while.
+      ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(function(ev){ track.addEventListener(ev, function(){ featHoldUntil = Date.now() + 9000; }, { passive: true }); });
+    }
+    featStart();
+  }
+  function syncFeatExtraSelects(){
+    Array.prototype.forEach.call(document.querySelectorAll('.fe-select'), function(sel){ sel.value = featExtraOn(sel.dataset.fid) ? 'on' : 'off'; });
   }
   function openSettingsAt(cat){
     try{ if(typeof openSettings === 'function') openSettings(); }catch(e){}
@@ -25091,6 +25398,23 @@
         } }
       ] });
     });
+    (function(){
+      var box = document.getElementById('featExtrasRows');
+      var DESC = { zen: 'Your last Zen mix, with its picture', genres: 'One of your five most-played genres', top100: 'This week’s No. 1, opening Top 100',
+        livetv: 'Your last channel and what’s on it', music: 'The last music video you played', movies: 'The last movie you watched', shows: 'The last TV show you watched' };
+      FEAT_EXTRAS.forEach(function(x){
+        var row = document.createElement('div');
+        row.className = 'settings-row';
+        row.innerHTML = '<div class="set-text"><span class="settings-label" id="featX_' + x[0] + '_l"></span><span class="set-desc"></span></div>'
+          + '<select class="settings-select fe-select" data-fid="' + x[0] + '" aria-labelledby="featX_' + x[0] + '_l"><option value="on">On</option><option value="off">Off</option></select>';
+        row.querySelector('.settings-label').textContent = x[1];
+        row.querySelector('.set-desc').textContent = DESC[x[0]] || '';
+        var sel = row.querySelector('select');
+        sel.value = featExtraOn(x[0]) ? 'on' : 'off';
+        sel.addEventListener('change', function(){ setFeatExtra(x[0], sel.value !== 'off'); featuredHomeEl.dataset.sig = ''; renderFeaturedHome(); });
+        box.appendChild(row);
+      });
+    })();
     var fsel = document.getElementById('featOnSelect');
     fsel.value = featuredOn ? 'on' : 'off';
     fsel.addEventListener('change', function(){
