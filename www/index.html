@@ -2247,6 +2247,19 @@
   body.artist-open #stationsGrid > .grid-section-label{ margin-bottom:-36px; }
   body.artist-open #stationsGrid > :is(.artist-videos-label, .artist-yt-label, .artist-archive-label):first-child{ margin-bottom:-20px; }
   body.artist-open #stationsGrid > .grid-section-label.artist-genres-head{ margin-bottom:-32px; }
+  /* Build 757 (Mark): every heading on an artist page sits the same distance above what is under it as
+     Home's headings do (from the bottom of the heading's words to the top of the first cover, chip or
+     circle). Each kind of row carries its own top padding, and a heading's grid row is already pulled
+     to nothing, so each heading is moved down onto its row by its own amount (the layout around it,
+     and the space above the section, stay as they are). */
+  body.artist-open #stationsGrid > .grid-section-label{ --hd-pull:0px; translate:0 var(--hd-pull); }
+  body.artist-open #stationsGrid > .grid-section-label:has(+ .tile){ --hd-pull:8px; }                     /* Station(s) */
+  body.artist-open #stationsGrid > .grid-section-label.artist-featuring-label{ --hd-pull:-2px; }          /* Featuring <Artist> */
+  body.artist-open #stationsGrid > .grid-section-label:has(+ .artist-albums){ --hd-pull:8px; }            /* Albums, Now Streaming */
+  body.artist-open #stationsGrid > :is(.artist-videos-label, .artist-yt-label, .artist-mvs-label){ --hd-pull:5px; }
+  body.artist-open #stationsGrid > .artist-archive-label{ --hd-pull:10px; }
+  body.artist-open #stationsGrid > .grid-section-label.artist-genres-head{ --hd-pull:-4px; }
+  body.artist-open #stationsGrid > .grid-section-label.artist-related-head{ --hd-pull:9px; }
   @media (max-width: 900px){
     .artist-albums{ grid-template-columns: repeat(2, minmax(0,1fr)); gap:28px 14px; }
   }
