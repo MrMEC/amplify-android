@@ -179,6 +179,15 @@ async def run(b, theme, w=327, h=675):
     print('GAPS', gaps)
     check(abs(gaps.get('Popular', 0) - 14) <= 2 and abs(gaps.get('Bio', 0) - 14) <= 2, f'{T} Popular and Bio headings sit 14px above their content like the rest {gaps}')
     check(bio['genres'] == -1 or bio['genres'] == bio['idx'] + 2, f'{T} Bio sits just above Genres {bio}')
+    ORDER = """(()=>{ var kids = Array.from(document.getElementById('stationsGrid').children); function at(sel){ var e = document.querySelector('#stationsGrid > ' + sel); return e ? kids.indexOf(e) : -1; }
+      return { ns: Math.max(at('.artist-streaming-row'), at('.artist-streaming-more')), bio: at('.artist-bio-label'), genres: at('.artist-genres-head') }; })()"""
+    o1 = await pg.evaluate(ORDER)
+    # drawn the other way round: the bio first, then Now Streaming again
+    await pg.evaluate("__t.ev(`var e = findArtistEntry('alpha'); paintArtistBioSec(e); stationsGrid.querySelectorAll('.artist-streaming-label, .artist-streaming-row, .artist-streaming-more').forEach(function(n){ n.remove(); }); paintArtistStreaming(e, nsMap().alpha);`)")
+    await pg.wait_for_timeout(300)
+    o2 = await pg.evaluate(ORDER)
+    print('ORDER', o1, o2)
+    check(all(o['ns'] >= 0 and o['ns'] < o['bio'] < o['genres'] for o in (o1, o2)), f'{T} Bio sits below Now Streaming and above Genres, whichever is drawn first {o1} {o2}')
     await pg.evaluate("window.scrollTo(0, 0)"); await pg.wait_for_timeout(300)
     await pg.evaluate("document.querySelector('.artist-popular-label').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80)"); await pg.wait_for_timeout(500)
     await pg.screenshot(path=f'{shots}/pop-{theme}-0.png')
