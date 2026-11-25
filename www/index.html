@@ -2147,6 +2147,11 @@
     border-bottom:1px solid var(--accent-dim);
   }
   .artist-albums-more button:hover{ border-bottom-color:var(--accent); }
+  /* Build 761 (Mark): Popular's archive.org mark, and the Bio section at the end of an artist page. */
+  .pop-ia-ico{ width:13px; height:13px; vertical-align:-2px; margin-right:5px; flex:none; }
+  .artist-popular-row[hidden]{ display:none !important; }
+  .artist-bio-sec{ grid-column:1 / -1; }
+  .artist-bio-sec .artist-hero-bio-text{ font-size:14.5px; }
   @media (prefers-reduced-motion: reduce){
     .artist-albums{ transition:none; }
   }
@@ -2275,6 +2280,8 @@
   body.artist-open #stationsGrid > .artist-archive-label{ --hd-pull:10px; }
   body.artist-open #stationsGrid > .grid-section-label.artist-genres-head{ --hd-pull:-4px; }
   body.artist-open #stationsGrid > .grid-section-label.artist-related-head{ --hd-pull:9px; }
+  body.artist-open #stationsGrid > .grid-section-label.artist-popular-label{ --hd-pull:14px; }   /* build 761 */
+  body.artist-open #stationsGrid > .grid-section-label.artist-bio-label{ --hd-pull:8px; }
   @media (max-width: 900px){
     .artist-albums{ grid-template-columns: repeat(2, minmax(0,1fr)); gap:28px 14px; }
   }
@@ -37830,6 +37837,7 @@
     Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-related-sec]')).forEach(function(n){ n.remove(); });
     renderArtistGenresSec(entry);
     try{ renderArtistRelated(entry); }catch(err){}
+    paintArtistBioSec(entry);   // build 761: the bio, just above Genres
   }
   function renderArtistGenresSec(entry){
     if(!entry || activeArtistKey !== entry.key) return;
@@ -47882,6 +47890,7 @@
     syncArtistArchive(entry);
     // Build 741: and its whole albums and concerts on archive.org, between Albums and Genres.
     syncArtistStreaming(entry);
+    syncArtistPopular(entry);
     // Build 502: their genres close the page, under the albums.
     renderArtistGenres(entry);
     ensureArtistGenres(entry).then(function(changed){ if(changed && activeArtistKey === entry.key) renderArtistGenres(entry); });
@@ -48227,7 +48236,9 @@
     for(i = rank + 1; i < ARTIST_VIDEO_SECTIONS.length && !anchor; i++) anchor = stationsGrid.querySelector('.' + ARTIST_VIDEO_SECTIONS[i][0]);
     if(!anchor){
       for(i = rank - 1; i >= 0 && !prev; i--) prev = stationsGrid.querySelector('.' + ARTIST_VIDEO_SECTIONS[i][1]);
-      anchor = prev ? prev.nextSibling : stationsGrid.firstChild;
+      // Build 761: Popular stays first; the video rows come after it.
+      var pops = stationsGrid.querySelectorAll('[data-pop-sec]');
+      anchor = prev ? prev.nextSibling : (pops.length ? pops[pops.length - 1].nextSibling : stationsGrid.firstChild);
     }
     stationsGrid.insertBefore(label, anchor);
     stationsGrid.insertBefore(row, label.nextSibling);
@@ -48490,7 +48501,7 @@
   // days when nothing was found); a cache, so backups skip it. Off with archive.org in Sources.
   var NS_KEY = 'amplifyArtistStreaming';
   var NS_TTL_MS = 7 * 24 * 60 * 60 * 1000, NS_MISS_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 30, NS_MIN_SONGS = 4, NS_FV = 5, NS_ROWS_SHOWN = 9;   // build 745: wider search
+  var NS_MAX_ARTISTS = 150, NS_MAX_ITEMS = 30, NS_MIN_SONGS = 4, NS_FV = 6, NS_ROWS_SHOWN = 9;   // build 745: wider search
   var nsStore = null, nsPending = {};
   var NS_BAD_COLL_RE = /^(librivoxaudio|audio_bookspoetry|audiobooks|audio_podcast|podcasts|audio_religion|radioprograms|oldtimeradio|radio|audio_news|prelinger)$/i;
   var NS_BAD_RE = /\b(audiobooks?|podcasts?|interviews?|chapters?|sermons?|full album reaction|sample pack|ringtones?|instrumentals? only|backing tracks?)\b/i;
@@ -48667,7 +48678,7 @@
       var it = docs[i++];
       return extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
         var list = meta && meta.files ? archivePlayables(meta, it) : [];
-        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; it.cover = nsUploadedCover(meta, it.id); out.push(it); if(onFound) onFound(out); }
+        if(list.length >= NS_MIN_SONGS && !list[0].isVideo){ it.n = list.length; it.cover = nsUploadedCover(meta, it.id); it.tr = nsTrackList(list, it.id); out.push(it); if(onFound) onFound(out); }
       }, function(){}).then(worker);
     }
     var ws = [];
@@ -48708,7 +48719,7 @@
           if(at != null){ if(x.n > items[at].n) items[at] = x; return; }   // one per album: the one with more songs
           seen[dk] = items.length; items.push(x);
         });
-        return items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '' }; });
+        return items.slice(0, NS_MAX_ITEMS).map(function(x){ return { id: x.id, title: x.title, creator: x.creator, year: x.year, n: x.n, cover: x.cover || '', tr: x.tr || [] }; });
       }
       function albumsIn(found){ var seen = {}, n = 0; found.forEach(function(x){ var dk = nsKey(x.title, name); if(!seen[dk]){ seen[dk] = 1; n++; } }); return n; }
       var partialAt = 0, partialTimer = null;
@@ -48741,7 +48752,7 @@
       if(mine && (mine.ts || 0) >= (r.ts || 0) && mine.fv === NS_FV) return;
       m[k] = { ts: r.ts || Date.now(), fv: NS_FV, an: r.an || '', items: r.items.map(function(x){
         if(x.found && !x.cover && !(art[x.id] && art[x.id].u)){ art[x.id] = { u: x.found, ts: r.ts || Date.now() }; artChanged = true; }
-        return { id: x.id, title: x.title, creator: x.creator || '', year: x.year || '', n: x.n || 0, cover: x.cover || '' };
+        return { id: x.id, title: x.title, creator: x.creator || '', year: x.year || '', n: x.n || 0, cover: x.cover || '', tr: x.tr || [] };
       }) };
       took++;
       if(activeArtistKey === k && !activeAlbumKey){ var e = findArtistEntry(k); if(e) paintArtistStreaming(e, m[k]); }
@@ -48825,6 +48836,225 @@
       shown = ids;
       paintArtistStreaming(entry, r);
     });
+  }
+
+
+  // ---------- Build 761 (Mark): Popular ----------
+  // The artist's ten most popular songs (Deezer's ranking), each played from your library or, when
+  // you don't have it, from archive.org (the artist's Now Streaming albums, else an upload of that
+  // song). A song found in neither is left out; with none, there's no section. Five show, the rest
+  // behind Show more. Sits at the top of the page, where the bio used to be.
+  var POP_KEY = 'amplifyArtistPopular', POP_TTL_MS = 7 * 864e5, POP_MISS_MS = 2 * 864e5, POP_MAX = 10, POP_SHOWN = 5, POP_MAX_ARTISTS = 150;
+  var popStore = null, popPending = {};
+  function popMap(){ if(!popStore) popStore = lsGet(POP_KEY) || {}; return popStore; }
+  function popSave(){
+    var m = popMap(), keys = Object.keys(m);
+    if(keys.length > POP_MAX_ARTISTS){ keys.sort(function(a, b){ return (m[a].ts || 0) - (m[b].ts || 0); }); keys.slice(0, keys.length - POP_MAX_ARTISTS).forEach(function(k){ delete m[k]; }); }
+    lsPut(POP_KEY, m);
+  }
+  // A title for matching: no "(Remastered)", "[Live]", " - Single Version" and the like.
+  function popNorm(t){
+    // A leading track number ("01 ", "3. ", "12 - ") too, on both sides, so "01 Purple Rain" is "Purple Rain".
+    return normTitle(String(t || '').replace(/^\s*\d{1,3}(?:\s*[-.)]\s*|\s+)(?=\S)/, '').replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
+      .replace(/\s+-\s+.*$/, ' ').replace(/\bfeat\.?.*$/i, ' '));
+  }
+  var POP_LIVE_RE = /\b(live|demo|karaoke|instrumental|remix|acoustic|rehearsal)\b/i;
+  // Each Now Streaming album's songs, kept with it: [title, file, seconds].
+  function nsTrackList(list, id){
+    var pre = 'ia:' + id + '/';
+    return list.map(function(t){ return [t.name, String(t.guid).indexOf(pre) === 0 ? String(t.guid).slice(pre.length) : '', t.duration || 0]; }).filter(function(x){ return x[1]; }).slice(0, 60);
+  }
+  function popFresh(rec, k){ return !!rec && (rec.an || '') === aliasSigFor(k) && Date.now() - (rec.ts || 0) < (rec.top && rec.top.length ? POP_TTL_MS : POP_MISS_MS); }
+  // Deezer's top tracks for the artist (kept a week): [{ t, alb, cov, dur }].
+  function loadPopularTop(entry){
+    var k = entry.key, rec = popMap()[k];
+    if(popFresh(rec, k)) return Promise.resolve(rec);
+    if(popPending[k]) return popPending[k];
+    var name = artistOnlineNames(entry)[0] || entry.name;
+    var p = deezerAsk('https://api.deezer.com/search/artist?limit=8&q=' + encodeURIComponent(name)).then(function(d){
+      var hit = ((d && d.data) || []).filter(function(a){ return artistMatchKey(a.name || '') === k; })[0];
+      if(!hit) return [];
+      return deezerAsk('https://api.deezer.com/artist/' + hit.id + '/top?limit=25').then(function(r){
+        return ((r && r.data) || []).filter(function(x){ return x && x.title; }).map(function(x){
+          return { t: x.title_short || x.title, alb: (x.album && x.album.title) || '', cov: (x.album && (x.album.cover_big || x.album.cover_medium)) || '', dur: x.duration || 0 };
+        });
+      });
+    }).then(function(top){
+      var old = popMap()[k];
+      var r = { ts: Date.now(), an: aliasSigFor(k), top: top, ia: (old && old.an === aliasSigFor(k) && old.ia) || {} };
+      popMap()[k] = r; popSave();
+      return r;
+    }, function(){ return rec || null; });
+    popPending[k] = p;
+    p.then(function(){ delete popPending[k]; }, function(){ delete popPending[k]; });
+    return p;
+  }
+  function popIaEp(entry, src, t){
+    var base = 'https://archive.org/download/' + encodeURIComponent(src.id) + '/';
+    var cover = src.cover || (nsArtMap()[src.id] && nsArtMap()[src.id].u) || t.cov || '';
+    return { type: 'podcast', guid: 'ia:' + src.id + '/' + src.file, collectionId: '', collectionName: nsTitle(src.album || '', entry.name),
+      artistName: entry.name, name: String(src.title || t.t).replace(/^\s*\d{1,3}(?:\s*[-.)]\s*|\s+)(?=\S)/, '') || t.t, favicon: cover, releaseDate: '', duration: src.dur || t.dur || 0,
+      episodeUrl: base + String(src.file).split('/').map(encodeURIComponent).join('/'), description: 'Internet Archive',
+      isVideo: false, archiveVideo: false, iaKeep: true, iaAlbum: true, popular: true };
+  }
+  // The playable list now: [{ track, ia }] in Deezer's order, plus the songs still to look for on archive.org.
+  function popResolve(entry, rec){
+    var out = [], ask = [], seen = {};
+    if(!rec || !rec.top) return { list: out, ask: ask };
+    var lib = {};
+    (entry.tracks || []).forEach(function(t){
+      var n = popNorm(t.name);
+      if(!n) return;
+      var cur = lib[n];
+      if(!cur || (POP_LIVE_RE.test(cur.name + ' ' + (cur.album || '')) && !POP_LIVE_RE.test(t.name + ' ' + (t.album || '')))) lib[n] = t;
+    });
+    var archiveOn = sourceOn('archive');
+    var ns = archiveOn ? ((nsMap()[entry.key] || {}).items || []) : [];
+    rec.top.forEach(function(t){
+      if(out.length >= POP_MAX) return;
+      var n = popNorm(t.t);
+      if(!n || seen[n]) return;
+      seen[n] = 1;
+      if(lib[n]){ out.push({ track: lib[n], ia: false }); return; }
+      if(!archiveOn) return;
+      for(var i = 0; i < ns.length; i++){
+        var tr = ns[i].tr || [];
+        for(var j = 0; j < tr.length; j++){
+          if(popNorm(tr[j][0]) === n && !POP_LIVE_RE.test(tr[j][0])){
+            out.push({ track: popIaEp(entry, { id: ns[i].id, file: tr[j][1], title: tr[j][0], dur: tr[j][2], album: ns[i].title, cover: ns[i].cover }, t), ia: true });
+            return;
+          }
+        }
+      }
+      var known = rec.ia && rec.ia[n];
+      if(known){ out.push({ track: popIaEp(entry, known, t), ia: true }); return; }
+      if(known === undefined) ask.push(t);
+    });
+    return { list: out, ask: ask };
+  }
+  // A song not on any Now Streaming album: an archive.org upload of it by the artist (a single, or
+  // a smaller release). Up to eight songs are looked for, three at a time; what's found is kept.
+  function popSearchArchive(entry, rec, ask){
+    var name = artistOnlineNames(entry)[0] || entry.name, todo = ask.slice(0, 8), i = 0, found = 0;
+    function one(t){
+      var n = popNorm(t.t), q = 'title:("' + t.t.replace(/["\\]/g, ' ') + '") AND creator:("' + name.replace(/["\\]/g, ' ') + '") AND mediatype:(audio OR etree)';
+      return extJson(nsQueryUrl(q, 1), {}).then(function(d){
+        var docs = nsDocs(d).filter(function(x){ return nsMatches(name, x) || aaNorm(x.creator || '') === aaNorm(name); }).slice(0, 3);
+        return (function tryDoc(k){
+          if(k >= docs.length) return null;
+          return extJson('https://archive.org/metadata/' + encodeURIComponent(docs[k].id), { 'Accept': 'application/json' }).then(function(meta){
+            var list = meta && meta.files ? archivePlayables(meta, docs[k]) : [];
+            var hit = list.filter(function(e){ return !e.isVideo && popNorm(e.name) === n && !POP_LIVE_RE.test(e.name); })[0]
+              || (list.length === 1 && !list[0].isVideo && popNorm(docs[k].title).indexOf(n) !== -1 ? list[0] : null);
+            if(!hit) return tryDoc(k + 1);
+            var pre = 'ia:' + docs[k].id + '/';
+            return { id: docs[k].id, file: String(hit.guid).slice(pre.length), title: hit.name, dur: hit.duration || 0, album: docs[k].title, cover: nsUploadedCover(meta, docs[k].id) };
+          }, function(){ return tryDoc(k + 1); });
+        })(0);
+      }).then(function(src){
+        rec.ia = rec.ia || {};
+        rec.ia[n] = src || 0;
+        if(src) found++;
+      }, function(){ /* not reached: asked again next time */ });
+    }
+    function worker(){ if(i >= todo.length) return Promise.resolve(); return one(todo[i++]).then(worker); }
+    return Promise.all([worker(), worker(), worker()]).then(function(){ popSave(); return found; });
+  }
+  function clearArtistPopular(){
+    Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-pop-sec]')).forEach(function(n){ n.remove(); });
+  }
+  function paintArtistPopular(entry, list){
+    if(activeArtistKey !== entry.key || activeAlbumKey) return;
+    var ids = list.map(function(x){ return favKey(x.track); }).join('|');
+    var label0 = stationsGrid.querySelector('.artist-popular-label');
+    if(label0 && label0.dataset.ids === ids) return;   // the same songs: left as they are
+    clearArtistPopular();
+    if(!list.length) return;
+    var label = document.createElement('div');
+    label.className = 'grid-section-label artist-popular-label';
+    label.setAttribute('data-pop-sec', '1');
+    label.dataset.ids = ids;
+    label.textContent = 'Popular';
+    var queue = list.map(function(x){ return x.track; });
+    var nodes = [label];
+    list.forEach(function(x, i){
+      var row = buildSongRow(x.track, { queueList: queue, queueLabel: entry.name + ' \u00b7 Popular', popAlbum: true, iaIcon: x.ia });
+      row.setAttribute('data-pop-sec', '1');
+      row.classList.add('artist-popular-row');
+      if(i >= POP_SHOWN) row.hidden = true;
+      nodes.push(row);
+    });
+    if(list.length > POP_SHOWN){
+      var more = document.createElement('div');
+      more.className = 'artist-albums-more artist-popular-more';
+      more.setAttribute('data-pop-sec', '1');
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = 'Show more'; b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', function(){
+        var open = b.getAttribute('aria-expanded') !== 'true';
+        nodes.forEach(function(n, i){ if(i > POP_SHOWN) n.hidden = !open; });
+        b.textContent = open ? 'Show less' : 'Show more';
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      more.appendChild(b);
+      nodes.push(more);
+    }
+    // The top of the page: before everything else in it.
+    var first = stationsGrid.firstChild;
+    nodes.forEach(function(n){ stationsGrid.insertBefore(n, first); });
+  }
+  function syncArtistPopular(entry){
+    if(!entry || hasFeaturedCredit(entry.name)) return;
+    function here(){ return activeArtistKey === entry.key && !activeAlbumKey; }
+    var have = popMap()[entry.key];
+    if(have && have.top) paintArtistPopular(entry, popResolve(entry, have).list);
+    loadPopularTop(entry).then(function(rec){
+      if(!rec || !here()) return;
+      var r = popResolve(entry, rec);
+      paintArtistPopular(entry, r.list);
+      if(!sourceOn('archive')) return;
+      // The artist's Now Streaming albums first (the page is already looking), then single uploads.
+      loadArtistStreaming(entry).then(function(){
+        if(!here()) return;
+        var r2 = popResolve(entry, rec);
+        paintArtistPopular(entry, r2.list);
+        // Songs ranked above the tenth found are still looked for: one may move into the ten.
+        if(!r2.ask.length) return;
+        return popSearchArchive(entry, rec, r2.ask.slice(0, 8)).then(function(){
+          if(here()) paintArtistPopular(entry, popResolve(entry, rec).list);
+        });
+      })['catch'](function(){});
+    });
+  }
+
+  // ---------- Build 761 (Mark): the bio, at the end of the page under "Bio", above Genres ----------
+  function paintArtistBioSec(entry){
+    if(!entry || activeArtistKey !== entry.key || activeAlbumKey) return;
+    Array.prototype.slice.call(stationsGrid.querySelectorAll('[data-bio-sec]')).forEach(function(n){ n.remove(); });
+    var rec = showableMeta(entry.key);
+    if(!rec || !rec.bio || !stationsGrid.firstChild || stationsGrid.querySelector('.loading-state')) return;
+    var label = document.createElement('div');
+    label.className = 'grid-section-label artist-bio-label';
+    label.setAttribute('data-bio-sec', '1');
+    label.textContent = 'Bio';
+    var box = document.createElement('div');
+    box.className = 'artist-bio-sec';
+    box.setAttribute('data-bio-sec', '1');
+    var text = document.createElement('p');
+    text.className = 'artist-hero-bio-text';
+    text.textContent = rec.bio;
+    box.appendChild(text);
+    var more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'artist-hero-bio-source';
+    more.id = 'artistBioMoreBtn';
+    more.textContent = 'More';
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.onclick = function(){ openArtistBioModal(entry); };
+    box.appendChild(more);
+    var anchor = stationsGrid.querySelector('.artist-genres-head') || stationsGrid.querySelector('.artist-related-head');
+    if(anchor){ stationsGrid.insertBefore(label, anchor); stationsGrid.insertBefore(box, anchor); }
+    else { stationsGrid.appendChild(label); stationsGrid.appendChild(box); }
   }
 
   // ---------- Daily mixes (build 219) ----------
@@ -49738,6 +49968,8 @@
   function renderArtistBio(entry){
     var rec = showableMeta(entry.key);
     artistHeroBio.innerHTML = '';
+    // Build 761 (Mark): an artist's bio sits at the end of their page, under "Bio" (paintArtistBioSec).
+    if(entry && !entry.video){ artistHeroBio.style.display = 'none'; paintArtistBioSec(entry); return; }
     if(!rec || !rec.bio){
       artistHeroBio.style.display = 'none';
       return;
@@ -57968,6 +58200,18 @@
     var parts = [];
     // The artist and the album are the page's own heading on an album page, so repeating
     // them under every title is noise.
+    if(o.popAlbum){
+      // Build 761: Popular on an artist page: the album alone (the artist is the page), and for a
+      // song streamed from archive.org a small archive.org mark before it.
+      var palb = track.album || track.collectionName || '';
+      if(palb || o.iaIcon){
+        var psub = document.createElement('div');
+        psub.className = 'song-row-sub';
+        if(o.iaIcon) psub.innerHTML = '<svg class="pop-ia-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="archive.org"><path d="M3 9.5L12 4l9 5.5M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20.5h18"/></svg>';
+        psub.appendChild(document.createTextNode(palb));
+        body.appendChild(psub);
+      }
+    } else {
     if(!o.hideSub && track.artist) parts.push(track.artist);
     if(!o.hideSub && !o.subArtistOnly && track.album) parts.push(track.album);
     if(parts.length){
@@ -57975,6 +58219,7 @@
       sub.className = 'song-row-sub';
       sub.textContent = parts.join(' - ');
       body.appendChild(sub);
+    }
     }
 
     // On an album page the running order is what the list is for, so each row stays a single
