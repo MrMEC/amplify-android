@@ -189,6 +189,23 @@ async def run(b, theme, w=327, h=675):
     await pg.screenshot(path=f'{shots}/pop-{theme}-1.png')
     await pg.evaluate("document.querySelector('.artist-bio-label').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80)"); await pg.wait_for_timeout(500)
     await pg.screenshot(path=f'{shots}/pop-{theme}-bio.png')
+    # Build 762: Popular's rows look exactly like Library > Songs (gap between rows, row height, cover, type)
+    MEAS = """(sel)=>{ var rs = Array.from(document.querySelectorAll(sel)).filter(function(r){ return r.offsetParent; }).slice(0, 4);
+      var gaps = []; for(var i = 1; i < rs.length; i++) gaps.push(Math.round(rs[i].getBoundingClientRect().top - rs[i-1].getBoundingClientRect().bottom));
+      var a = rs[0].querySelector('.song-row-art'), ti = rs[0].querySelector('.song-row-title'), su = rs[0].querySelector('.song-row-sub');
+      return { gaps: gaps, art: Math.round(a.getBoundingClientRect().width), title: getComputedStyle(ti).fontSize + ' ' + getComputedStyle(ti).fontWeight, sub: getComputedStyle(su).fontSize,
+        left: Math.round(a.getBoundingClientRect().left) }; }"""
+    popm = await pg.evaluate(MEAS, '.artist-popular-row')
+    await pg.evaluate("__t.ev(`runLibrarySection('songs')`)"); await pg.wait_for_timeout(1500)
+    await pg.evaluate("window.scrollTo(0, 0)"); await pg.wait_for_timeout(300)
+    await pg.screenshot(path=f'{shots}/pop-{theme}-ref-songs.png')
+    libm = await pg.evaluate(MEAS, '#stationsGrid .song-row:not(.shuffle-all-row)')
+    print('POPULAR', popm); print('SONGS  ', libm)
+    check(popm['gaps'] and libm['gaps'] and max(popm['gaps']) == min(popm['gaps']) == libm['gaps'][0], f'{T} gap between Popular songs = Library > Songs ({popm["gaps"]} vs {libm["gaps"]})')
+    check(popm['art'] == libm['art'] and popm['title'] == libm['title'] and popm['sub'] == libm['sub'] and popm['left'] == libm['left'], f'{T} same cover size, type and left edge as Library > Songs')
+    await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
+    await pg.evaluate("document.querySelector('.artist-popular-label').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80)"); await pg.wait_for_timeout(500)
+    await pg.screenshot(path=f'{shots}/pop-{theme}-0.png')
     # tap an archive.org song: plays it with the list queued
     await pg.evaluate("document.querySelectorAll('.artist-popular-row')[1].click()"); await pg.wait_for_timeout(1200)
     st = await pg.evaluate("__t.ev(`JSON.stringify({ cur: currentStation && currentStation.name, g: currentStation && currentStation.guid, q: (typeof playQueue !== 'undefined' && playQueue) ? playQueue.length : -1 })`)")
