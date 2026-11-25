@@ -56447,7 +56447,8 @@
   }
   function searchGroupHasContent(id){
     if(id === 'top'){
-      return !!searchState && (searchState.pending || searchState.podcastsPending ||
+      return !!searchState && (searchState.pending || searchState.podcastsPending || searchState.archivePending ||
+        topSearchResults().length > 0 ||
         SEARCH_GROUPS.some(function(g){ return g.id !== 'top' && g.id !== 'archive' && g.id !== 'audiobooks' && (searchState[g.id] || []).length; }));
     }
     // While the directory call is in flight the Stations tab is offered anyway, so the
@@ -56704,7 +56705,7 @@
 
     if(group.id === 'top'){
       if(!items.length){
-        stationsGrid.innerHTML = (searchState.pending || searchState.podcastsPending)
+        stationsGrid.innerHTML = (searchState.pending || searchState.podcastsPending || searchState.archivePending)
           ? '<div class="loading-state"><div class="spinner"></div></div>'
           : '<div class="empty-state">Nothing found. Try a different search.</div>';
         setResultCount(null);
@@ -57089,7 +57090,10 @@
     { id: 'videos', take: 4, bias: 1.5, name: function(r){ return r.name; } },
     { id: 'musicVideos', take: 3, bias: 1.8, name: function(r){ return r.name; } },
     { id: 'channels', take: 3, bias: 2.5, name: function(c){ return c.name; } },
-    { id: 'podcasts', take: 3, bias: 2.5, name: function(sh){ return sh.collectionName; } }
+    { id: 'podcasts', take: 3, bias: 2.5, name: function(sh){ return sh.collectionName; } },
+    // Build 765 (Mark): archive.org's results too, so a close match isn't left on the Archive tab.
+    // Only ones whose title actually answers the search (not the loose full-text hits).
+    { id: 'archive', take: 4, bias: 2, matchOnly: true, name: function(it){ return it.title; } }
   ];
   var TOP_MAX = 12;
   function topSearchResults(){
@@ -57099,7 +57103,9 @@
     if(st._top && st._topKey === key) return st._top;
     var pq = parseSearchQuery(st.q), cand = [];
     TOP_POOLS.forEach(function(pool){
-      (st[pool.id] || []).slice(0, pool.take).forEach(function(item, i){
+      var list = st[pool.id] || [];
+      if(pool.matchOnly) list = list.filter(function(item){ return nameMatchRank(pool.name(item), pq) < 4; });
+      list.slice(0, pool.take).forEach(function(item, i){
         var fav = (pool.id === 'stations' || pool.id === 'songs') && isFavorite(item);
         cand.push({ kind: pool.id, item: item,
           score: nameMatchRank(pool.name(item), pq) * 10 + pool.bias + i * 1.2 - (fav ? 1.5 : 0) });
@@ -57115,6 +57121,7 @@
   function buildTopResultRow(r){
     var item = r.item, kind = r.kind;
     if(kind === 'videos') return buildVideoResultRow(item, true);
+    if(kind === 'archive'){ var iar = buildArchiveResultRow(item); iar.classList.add('top-result-row'); return iar; }
     if(kind === 'musicVideos'){ var mvr = buildMusicVideoResultRow(item, true); searchMusicVideoStills([item]); return mvr; }
     var row = document.createElement('div');
     row.className = 'tile song-row top-result-row';
