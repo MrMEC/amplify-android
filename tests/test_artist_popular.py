@@ -196,13 +196,20 @@ async def run(b, theme, w=327, h=675):
       return { gaps: gaps, art: Math.round(a.getBoundingClientRect().width), title: getComputedStyle(ti).fontSize + ' ' + getComputedStyle(ti).fontWeight, sub: getComputedStyle(su).fontSize,
         left: Math.round(a.getBoundingClientRect().left) }; }"""
     popm = await pg.evaluate(MEAS, '.artist-popular-row')
+    rk = await pg.evaluate("""(()=>{ var rs = Array.from(document.querySelectorAll('.artist-popular-row')); return rs.map(function(r){ var n = r.querySelector('.chart-rank'), a = r.querySelector('.song-row-art');
+      if(!n) return null; var nb = n.getBoundingClientRect(), ab = a.getBoundingClientRect(), cs = getComputedStyle(n);
+      return { t: n.textContent, before: nb.right <= ab.left, mid: Math.round(Math.abs((nb.top + nb.bottom) / 2 - (ab.top + ab.bottom) / 2)), font: cs.fontSize + ' ' + cs.fontWeight, left: Math.round(nb.left) }; }); })()""")
     await pg.evaluate("__t.ev(`runLibrarySection('songs')`)"); await pg.wait_for_timeout(1500)
     await pg.evaluate("window.scrollTo(0, 0)"); await pg.wait_for_timeout(300)
     await pg.screenshot(path=f'{shots}/pop-{theme}-ref-songs.png')
     libm = await pg.evaluate(MEAS, '#stationsGrid .song-row:not(.shuffle-all-row)')
     print('POPULAR', popm); print('SONGS  ', libm)
     check(popm['gaps'] and libm['gaps'] and max(popm['gaps']) == min(popm['gaps']) == libm['gaps'][0], f'{T} gap between Popular songs = Library > Songs ({popm["gaps"]} vs {libm["gaps"]})')
-    check(popm['art'] == libm['art'] and popm['title'] == libm['title'] and popm['sub'] == libm['sub'] and popm['left'] == libm['left'], f'{T} same cover size, type and left edge as Library > Songs')
+    check(popm['art'] == libm['art'] and popm['title'] == libm['title'] and popm['sub'] == libm['sub'], f'{T} same cover size and type as Library > Songs')
+    print('RANKS', rk[:3])
+    check(all(rk) and [r['t'] for r in rk] == [str(i) for i in range(1, 11)], f'{T} numbered 1 to 10')
+    check(all(r['before'] and r['mid'] <= 2 for r in rk), f'{T} each number sits before its cover, centred on it')
+    check(all(r['font'] == '15px 700' for r in rk) and rk[0]['left'] == libm['left'], f'{T} numbers in Top 100 style; the list starts at the page margin like Library > Songs ({rk[0]["font"]}, {rk[0]["left"]} vs {libm["left"]})')
     await pg.evaluate("__v.open('Alpha')"); await pg.wait_for_timeout(2500)
     await pg.evaluate("document.querySelector('.artist-popular-label').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80)"); await pg.wait_for_timeout(500)
     await pg.screenshot(path=f'{shots}/pop-{theme}-0.png')

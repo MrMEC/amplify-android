@@ -2150,6 +2150,8 @@
   /* Build 761 (Mark): Popular's archive.org mark, and the Bio section at the end of an artist page. */
   .pop-ia-ico{ width:13px; height:13px; vertical-align:-2px; margin-right:5px; flex:none; }
   .artist-popular-row[hidden]{ display:none !important; }
+  .artist-popular-row .chart-rank{ align-self:flex-start; line-height:56px; }   /* centred on the cover, as on Top 100 */
+  .artist-popular-row.playing .chart-rank{ color:var(--accent); }
   .artist-popular-list{ grid-column:1 / -1; display:grid; grid-template-columns:minmax(0, 1fr); row-gap:4px; min-width:0; }
   .artist-bio-sec{ grid-column:1 / -1; }
   .artist-bio-sec .artist-hero-bio-text{ font-size:14.5px; }
@@ -48984,7 +48986,7 @@
     box.setAttribute('data-pop-sec', '1');
     var rows = [];
     list.forEach(function(x, i){
-      var row = buildSongRow(x.track, { queueList: queue, queueLabel: entry.name + ' \u00b7 Popular', popAlbum: true, iaIcon: x.ia });
+      var row = buildSongRow(x.track, { queueList: queue, queueLabel: entry.name + ' \u00b7 Popular', popAlbum: true, iaIcon: x.ia, rank: i + 1 });
       row.classList.add('artist-popular-row');
       if(i >= POP_SHOWN) row.hidden = true;
       rows.push(row);
@@ -58189,6 +58191,14 @@
         + '<span></span><span></span><span></span></span>';
       row.appendChild(num);
     } else {
+      // Build 763 (Mark): a ranked list (an artist's Popular) puts the rank before the cover, as
+      // Top 100 does.
+      if(o.rank){
+        var rk = document.createElement('span');
+        rk.className = 'chart-rank';
+        rk.textContent = o.rank;
+        row.appendChild(rk);
+      }
       var art = document.createElement('div');
       art.className = 'tile-art song-row-art';
       renderStationArt(art, track);
