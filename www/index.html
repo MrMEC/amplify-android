@@ -4888,6 +4888,10 @@
   .art-suggest-head{ margin-bottom:10px; }
   .art-suggest-src{ font-size:11px; color:var(--text-dim); }
   .art-suggest-grid{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
+  /* Build 766 (Mark): bigger -- three to a row, like the app's cover grids -- and every result,
+     in a box that scrolls (a little padding so a focused tile's ring isn't clipped). */
+  #artSuggestGrid{ grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; max-height:min(58vh, 520px); overflow-y:auto; overscroll-behavior:contain; padding:3px; margin:-3px; }
+  #artSuggestGrid .art-suggest-tile, #artSuggestGrid .art-suggest-skel{ border-radius:8px; }
   .art-suggest-tile{
     position:relative; aspect-ratio:1; padding:0; border:0; border-radius:5px; overflow:hidden;
     background:rgba(127,127,127,.14); cursor:pointer;
@@ -19006,7 +19010,7 @@
   // Commons (first), then the artist's albums' covers. Every service here answers browsers
   // with Access-Control-Allow-Origin: *. MusicBrainz asks for at most one request a second,
   // so its calls go through a queue spaced a little over that.
-  var ART_SUGGEST_MAX = 12;
+  var ART_SUGGEST_MAX = 120;   // build 766: all of them, in a scrolling grid
   var MB_API = 'https://musicbrainz.org/ws/2/';
   var CAA_BASE = 'https://coverartarchive.org/';
   var MB_GAP_MS = 1100;
@@ -19016,11 +19020,23 @@
   var mbQueue = Promise.resolve();
   function mbGet(path){
     var url = MB_API + path + (path.indexOf('?') < 0 ? '?' : '&') + 'fmt=json';
-    var run = mbQueue.then(function(){
+    // Build 766 (Mark): on the phone the request goes out natively (its own User-Agent, no
+    // WebView quirks), and a failed or busy answer is tried once more after a short rest.
+    function once(){
+      var C = window.Capacitor, nat = C && C.Plugins && C.Plugins.AmplifyPlayer;
+      if(nat && typeof nat.fetchText === 'function' && C.isNativePlatform && C.isNativePlatform()){
+        return Promise.resolve(nat.fetchText({ url: url, max: 2 * 1024 * 1024 })).then(function(r){
+          if(!r || typeof r.text !== 'string') throw new Error('musicbrainz unreachable');
+          return JSON.parse(r.text);
+        });
+      }
       return fetchWithTimeout(url, {}, 10000).then(function(res){
         if(!res || !res.ok) throw new Error('musicbrainz ' + (res && res.status));
         return res.json();
       });
+    }
+    var run = mbQueue.then(function(){
+      return once()['catch'](function(){ return new Promise(function(r){ setTimeout(r, 2000); }).then(once); });
     });
     function gap(){ return new Promise(function(r){ setTimeout(r, MB_GAP_MS); }); }
     mbQueue = run.then(gap, gap);
@@ -19114,6 +19130,66 @@
     });
   }
 
+  // Build 766 (Mark): backups that don't depend on MusicBrainz -- Deezer and iTunes for album
+  // covers, Deezer and TheAudioDB for artist photos (and Deezer for the artist's albums). They
+  // run alongside MusicBrainz, so there are always results even when it's down or busy.
+  function sugNorm(v){ return normalizeForMatch(sanitizeArtistName(String(v || '')).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')); }
+  function sugSameName(a, b){ a = sugNorm(a); b = sugNorm(b); return !!a && (a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0); }
+  function sugText(url){ return ytFetchText(url).then(function(t){ if(t == null) throw new Error('unreachable'); return JSON.parse(t); }); }
+  function deezerAlbumItem(al){
+    if(!al || !al.cover_xl || /\/images\/cover\/\//.test(al.cover_xl)) return null;
+    var full = secureUrl(al.cover_xl);
+    return { thumb: secureUrl(al.cover_big || al.cover_xl), full: function(){ return Promise.resolve(full); },
+      label: al.title + (al.artist && al.artist.name ? ' \u00b7 ' + al.artist.name : '') + ' (Deezer)' };
+  }
+  function albumBackupSuggestions(artist, album, add){
+    var a = sanitizeArtistName(artist), t = sanitizeArtistName(album);
+    if(!t) return Promise.resolve();
+    var dz = deezerAsk(DZ + 'search/album?limit=15&q=' + encodeURIComponent((a ? a + ' ' : '') + t)).then(function(d){
+      var list = ((d && d.data) || []).filter(function(al){ return sugSameName(al.title, t) && (!a || (al.artist && sugSameName(al.artist.name, a))); });
+      add(list.map(deezerAlbumItem));
+    });
+    var it = itunesJsonpNow(ITUNES_BASE + '/search?media=music&entity=album&limit=15&country=US&term=' + encodeURIComponent((a ? a + ' ' : '') + t), 12000).then(function(d){
+      var list = ((d && d.results) || []).filter(function(r){ return r.artworkUrl100 && sugSameName(r.collectionName, t) && (!a || sugSameName(r.artistName, a)); });
+      add(list.map(function(r){
+        var full = r.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1200x1200bb.');
+        return { thumb: r.artworkUrl100.replace(/\/\d+x\d+bb\./, '/400x400bb.'), full: function(){ return Promise.resolve(full); },
+          label: r.collectionName + ' \u00b7 ' + r.artistName + ' (Apple Music)' };
+      }));
+    });
+    return Promise.all([dz['catch'](function(e){ return e; }), it['catch'](function(e){ return e; })]).then(function(r){
+      if(r[0] instanceof Error && r[1] instanceof Error) throw r[0];
+    });
+  }
+  function artistBackupSuggestions(name, add){
+    var n = sanitizeArtistName(name);
+    if(!n) return Promise.resolve();
+    var dz = deezerAsk(DZ + 'search/artist?limit=5&q=' + encodeURIComponent(n)).then(function(d){
+      var hit = ((d && d.data) || []).filter(function(x){ return sugSameName(x.name, n); })[0];
+      if(!hit) return;
+      if(hit.picture_xl && !/\/images\/artist\/\//.test(hit.picture_xl)){
+        var pf = secureUrl(hit.picture_xl);
+        add([{ thumb: secureUrl(hit.picture_big || hit.picture_xl), full: function(){ return Promise.resolve(pf); }, label: 'Photo of ' + hit.name + ' (Deezer)' }], true);
+      }
+      return deezerAsk(DZ + 'artist/' + hit.id + '/albums?limit=50').then(function(r){
+        add(((r && r.data) || []).map(deezerAlbumItem));
+      });
+    });
+    var adb = sugText('https://www.theaudiodb.com/api/v1/json/2/search.php?s=' + encodeURIComponent(n)).then(function(d){
+      var art = ((d && d.artists) || []).filter(function(x){ return sugSameName(x.strArtist, n); })[0];
+      if(!art) return;
+      var urls = ['strArtistThumb', 'strArtistFanart', 'strArtistFanart2', 'strArtistFanart3', 'strArtistFanart4', 'strArtistWideThumb']
+        .map(function(k){ return art[k]; }).filter(Boolean);
+      add(urls.map(function(u){
+        var full = secureUrl(u);
+        return { thumb: full + '/medium', full: function(){ return Promise.resolve(full); }, label: 'Photo of ' + art.strArtist + ' (TheAudioDB)' };
+      }), true);
+    });
+    return Promise.all([dz['catch'](function(e){ return e; }), adb['catch'](function(e){ return e; })]).then(function(r){
+      if(r[0] instanceof Error && r[1] instanceof Error) throw r[0];
+    });
+  }
+
   // Every cover the lookup can find for a station, measured, the sharpest first.
   function stationSuggestions(station, add){
     var domain = domainFromUrl(station.homepage) || domainFromUrl(station.urlToResolve);
@@ -19182,8 +19258,8 @@
     artSuggestGrid.classList.remove('picking');
     artSuggestNote.textContent = '';
     if(!want) return;
-    artSuggestSrc.textContent = want.kind === 'artist' ? 'MusicBrainz \u00b7 Wikimedia Commons'
-      : want.kind === 'station' ? 'The station\u2019s website \u00b7 Wikipedia' : 'MusicBrainz \u00b7 Cover Art Archive';
+    artSuggestSrc.textContent = want.kind === 'artist' ? 'MusicBrainz \u00b7 Wikimedia Commons \u00b7 Deezer \u00b7 TheAudioDB'
+      : want.kind === 'station' ? 'The station\u2019s website \u00b7 Wikipedia' : 'MusicBrainz \u00b7 Cover Art Archive \u00b7 Deezer \u00b7 Apple Music';
     for(var i = 0; i < 8; i++){
       var sk = document.createElement('div');
       sk.className = 'art-suggest-skel';
@@ -19202,11 +19278,11 @@
       var keepSkeletons = ok === 0 && (pending > 0 || !finished);
       if(!keepSkeletons) artSuggestGrid.querySelectorAll('.art-suggest-skel').forEach(function(k){ k.remove(); });
       if(finished && ok === 0 && pending === 0){
-        var svc = want.kind === 'station' ? 'the station\u2019s website' : 'MusicBrainz';
+        var svc = want.kind === 'station' ? 'the station\u2019s website' : 'any image service';
         artSuggestNote.textContent = failed
           ? 'Couldn\u2019t reach ' + svc + '. Check the connection and try again.'
           : (want.kind === 'station' ? 'No better cover found for this station. Upload one or paste a link below.'
-            : 'No covers found in MusicBrainz. Upload one or paste a link below.');
+            : 'No images found. Upload one or paste a link below.');
       }
     }
     function add(items, first){
@@ -19241,9 +19317,16 @@
       });
       settle();
     }
-    var job = want.kind === 'artist' ? artistSuggestions(want.name, add)
-      : want.kind === 'station' ? stationSuggestions(want.station, add) : albumSuggestions(want.artist, want.album, add);
-    job.then(function(){ finished = true; settle(); }, function(){ finished = true; failed = true; settle(); });
+    var jobs = want.kind === 'artist' ? [artistSuggestions(want.name, add), artistBackupSuggestions(want.name, add)]
+      : want.kind === 'station' ? [stationSuggestions(want.station, add)]
+      : [albumSuggestions(want.artist, want.album, add), albumBackupSuggestions(want.artist, want.album, add)];
+    var left = jobs.length, bad = 0;
+    jobs.forEach(function(job){
+      job.then(null, function(){ bad++; }).then(function(){
+        if(--left) return;
+        finished = true; failed = bad === jobs.length; settle();
+      });
+    });
   }
   // Fetches the full-size original, makes sure it really loads (a cover that fails later
   // would leave a placeholder where art was chosen), then saves it the way Save would.
