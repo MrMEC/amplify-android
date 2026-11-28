@@ -189,10 +189,11 @@ async def main():
         t0 = await pg.evaluate("document.getElementById('searchTabs').getBoundingClientRect().top")
         await pg.evaluate("window.scrollTo(0, 500)"); await pg.wait_for_timeout(300)
         tb = await pg.evaluate("""(()=>{ var t = document.getElementById('searchTabs').getBoundingClientRect();
-          var el = document.elementFromPoint(200, t.top + t.height / 2); return { top: t.top, y: window.scrollY, onTop: !!(el && el.closest('#searchTabs')) }; })()""")
+          var el = document.elementFromPoint(Math.min(38, t.width / 2), t.top + 30); return { top: t.top, left: t.left, w: t.width, y: window.scrollY, onTop: !!(el && el.closest('#searchTabs')) }; })()""")
         # build 185: scrolling down slides the header away and the tabs ride up to the top
         # build 255: the search box replaces the header and stays put, the tabs pinned just under it
-        check(tb['y'] > 100 and 56 <= tb['top'] <= 64 and tb['onTop'], f'tabs stay pinned under the search box while scrolling down (was {t0}, now {tb})')
+        # build 767: on a phone held upright the tabs are a rail down the left edge, under the box, that stays put
+        check(tb['y'] > 100 and tb['left'] == 0 and tb['w'] == 76 and 120 <= tb['top'] <= 124 and tb['onTop'], f'the tab rail stays pinned down the left under the search box while scrolling down (was {t0}, now {tb})')
         await pg.evaluate("window.scrollBy(0, -20)"); await pg.wait_for_timeout(450)
         tb2 = await pg.evaluate("document.getElementById('searchTabs').getBoundingClientRect().top")
         check(58 <= tb2 <= 72, f'a scroll up brings the header back and the tabs sit under it again ({tb2})')
