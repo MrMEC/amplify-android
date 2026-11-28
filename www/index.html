@@ -1154,7 +1154,7 @@
   /* Build 185: with the header slid away, the tabs ride up to the top of the screen. */
   @media (max-width: 900px){ body.hdr-autohide.hdr-stuck.search-view #searchTabs{ top:0; } }
   /* Build 767 (Mark, option B): on a phone held upright the search tabs become a rail down
-     the left edge -- name on the left, the count a badge on the right, no icons (build 770) -- so every category shows at once instead of
+     the left edge -- name and count in parentheses, left aligned, no icons (build 771; results' top edge lines up with the first tab, build 772) -- so every category shows at once instead of
      scrolling sideways. Landscape and desktop keep the row of tabs. */
   @media (max-width: 900px) and (orientation: portrait){
     body.search-open.search-view.search-rail #searchTabs{
@@ -1167,28 +1167,19 @@
     body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
     body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
     body.search-open.search-view.search-rail #searchTabs .home-tab{
-      flex:none; display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:2px 4px;
+      flex:none; display:flex; align-items:center; justify-content:flex-start;
       padding:9px 8px 9px 10px; min-height:44px; border:0; border-right:3px solid transparent; border-radius:0;
       background:none; color:var(--text-dim); text-align:left; text-transform:none; letter-spacing:0;
-      font-size:11px; font-weight:600; line-height:1.2; white-space:normal;
+      font-size:11.5px; font-weight:600; line-height:1.25; white-space:normal;
     }
     body.search-open.search-view.search-rail #searchTabs .home-tab.active{
       background:color-mix(in srgb, var(--accent) 13%, transparent); border-right-color:var(--accent); color:var(--accent);
     }
-    body.search-open.search-view.search-rail #searchTabs .st-ct{ display:none; }
-    /* The name takes what the badge leaves; a long name keeps its words whole and the badge drops to its own line, still on the right. */
-    body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; flex:1 1 0; min-width:min-content; }
-    /* The count is a badge on the right of the name. */
-    body.search-open.search-view.search-rail #searchTabs .home-tab::after{
-      content:attr(data-n); flex:none; margin-left:auto; min-width:18px; height:18px; padding:0 5px; box-sizing:border-box;
-      border-radius:9px; background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim);
-      font-size:10.5px; font-weight:600; line-height:16px; text-align:center;
-    }
-    body.search-open.search-view.search-rail #searchTabs .home-tab[data-n='']::after{ display:none; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab.active::after{ color:var(--accent); border-color:var(--accent); }
+    /* Name and count read as one line of text, "Stations (3)", wrapping between words. */
+    body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; text-wrap:balance; }
     /* Wide thumbnails (archive, episodes) shrink a little in the narrower column. */
     body.search-open.search-view.search-rail #stationsGrid .song-row .song-row-art.video-result-art.wide{ width:56px; height:32px; margin:7px 0 8px; }
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(100px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
+    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(100px + 12px - var(--main-pad)); margin-right:calc(10px - var(--main-pad)); margin-top:-12px; }
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
@@ -56791,13 +56782,10 @@
     document.body.classList.remove('search-rail');
   }
 
-  // A tab's label, with the count after it ("Songs (52)") for the row of tabs, and the same
-  // count under the name for the rail. The text of the tab is still "Songs (52)" either way.
+  // A tab's label with the count after it in parentheses ("Songs (52)"), in the row of tabs and in the rail.
   function fillSearchTab(btn, g, count){
-    btn.dataset.n = count ? String(count) : '';
     btn.setAttribute('aria-label', g.label + (count ? ', ' + count : ''));
-    btn.innerHTML = '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '</span>' +
-      '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span>';
+    btn.innerHTML = '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span></span>';
   }
 
   function renderSearchTabsRow(available){

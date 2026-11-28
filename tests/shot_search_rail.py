@@ -113,11 +113,16 @@ async def main():
           info = await pg.evaluate("""(()=>{ var t=document.getElementById('searchTabs'), r=t.getBoundingClientRect(), g=document.getElementById('stationsGrid').getBoundingClientRect(), n=document.getElementById('mobileNav').getBoundingClientRect();
             return { tabs: Array.from(t.querySelectorAll('.home-tab')).map(function(b){return b.textContent;}), rail:[r.left,r.top,r.width,r.height], navTop:n.top, gridLeft:g.left, scrollH:t.scrollHeight, clientH:t.clientHeight, bodyCls: document.body.className }; })()""")
           print(theme, json.dumps(info))
+          print('edges', await pg.evaluate("""(()=>{ var W=innerWidth, o={}; function mx(sel){ var m=0; document.querySelectorAll(sel).forEach(function(e){ var r=e.getBoundingClientRect(); if(r.width) m=Math.max(m,r.right); }); return m? Math.round((W-m)*10)/10 : null; }
+            o.W=W; o.grid=mx('#stationsGrid'); o.rows=mx('#stationsGrid > .song-row'); o.kebab=mx('#stationsGrid .row-more-btn'); o.chev=mx('#stationsGrid .top-result-chev');
+            var t=document.querySelector('#searchTabs .home-tab .st-lb'); o.railTextLeft=Math.round(t.getBoundingClientRect().left*10)/10; return o; })()"""))
+          print('tops', await pg.evaluate("""(()=>{ var t=document.querySelector('#searchTabs .home-tab'), r=t.getBoundingClientRect(), g=document.getElementById('stationsGrid'), k=Array.from(g.children).filter(function(e){return e.getBoundingClientRect().height>0;}).slice(0,3).map(function(e){var b=e.getBoundingClientRect(); return [e.className.slice(0,40), Math.round(b.top*10)/10, Math.round(b.height*10)/10];}); var cs=getComputedStyle(g); return {tab:[Math.round(r.top*10)/10, Math.round(r.height*10)/10], gridTop:Math.round(g.getBoundingClientRect().top*10)/10, padTop:cs.paddingTop, marginTop:cs.marginTop, kids:k}; })()"""))
           await pg.screenshot(path=f'{shots}/rail-{theme}-top.png')
           for tab in ('Songs', 'Stations', 'Archive', 'Podcasts'):
             await pg.evaluate("(function(t){ Array.from(document.querySelectorAll('#searchTabs .home-tab')).filter(function(b){ return b.textContent.indexOf(t)===0; })[0].click(); })('%s')" % tab); await pg.wait_for_timeout(500)
             if tab == 'Songs':
               print('song row tops', await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid > .song-row')).map(function(r){var b=r.getBoundingClientRect();return [Math.round(b.top),Math.round(b.height)];})"), 'grid gap', await pg.evaluate("getComputedStyle(document.getElementById('stationsGrid')).rowGap"))
+            print('top@'+tab, await pg.evaluate("(()=>{var g=document.getElementById('stationsGrid'),k=Array.from(g.children).filter(function(e){return e.getBoundingClientRect().height>0;})[0];return [Math.round(document.querySelector('#searchTabs .home-tab').getBoundingClientRect().top), k&&Math.round(k.getBoundingClientRect().top*10)/10, k&&k.className.slice(0,30)];})()"))
             await pg.screenshot(path=f'{shots}/rail-{theme}-{tab.lower()}.png')
           print('errors', errs[:3])
           await ctx.close()
