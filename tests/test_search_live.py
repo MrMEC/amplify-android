@@ -193,7 +193,7 @@ async def main():
         # build 185: scrolling down slides the header away and the tabs ride up to the top
         # build 255: the search box replaces the header and stays put, the tabs pinned just under it
         # build 767: on a phone held upright the tabs are a rail down the left edge, under the box, that stays put
-        check(tb['y'] > 100 and tb['left'] == 0 and tb['w'] == 80 and 120 <= tb['top'] <= 124 and tb['onTop'], f'the tab rail stays pinned down the left under the search box while scrolling down (was {t0}, now {tb})')
+        check(tb['y'] > 100 and tb['left'] == 0 and tb['w'] == 100 and 120 <= tb['top'] <= 124 and tb['onTop'], f'the tab rail stays pinned down the left under the search box while scrolling down (was {t0}, now {tb})')
         await pg.evaluate("window.scrollBy(0, -20)"); await pg.wait_for_timeout(450)
         tb2 = await pg.evaluate("document.getElementById('searchTabs').getBoundingClientRect().top")
         check(58 <= tb2 <= 72, f'a scroll up brings the header back and the tabs sit under it again ({tb2})')

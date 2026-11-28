@@ -1154,11 +1154,11 @@
   /* Build 185: with the header slid away, the tabs ride up to the top of the screen. */
   @media (max-width: 900px){ body.hdr-autohide.hdr-stuck.search-view #searchTabs{ top:0; } }
   /* Build 767 (Mark, option B): on a phone held upright the search tabs become a rail down
-     the left edge -- name and count, left aligned, no icons (build 769) -- so every category shows at once instead of
+     the left edge -- name on the left, the count a badge on the right, no icons (build 770) -- so every category shows at once instead of
      scrolling sideways. Landscape and desktop keep the row of tabs. */
   @media (max-width: 900px) and (orientation: portrait){
     body.search-open.search-view.search-rail #searchTabs{
-      position:fixed; left:0; top:var(--search-sheet-h); bottom:var(--mnav-total, 0px); width:80px; z-index:40;
+      position:fixed; left:0; top:var(--search-sheet-h); bottom:var(--mnav-total, 0px); width:100px; z-index:40;
       display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0;
       margin:0; padding:0; overflow-x:hidden; overflow-y:auto; max-width:none;
       background:var(--main-fill, var(--main-bg)); border-right:1px solid var(--border);
@@ -1167,21 +1167,28 @@
     body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
     body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
     body.search-open.search-view.search-rail #searchTabs .home-tab{
-      flex:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;
-      padding:9px 4px 9px 10px; min-height:44px; border:0; border-right:3px solid transparent; border-radius:0;
+      flex:none; display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:2px 4px;
+      padding:9px 8px 9px 10px; min-height:44px; border:0; border-right:3px solid transparent; border-radius:0;
       background:none; color:var(--text-dim); text-align:left; text-transform:none; letter-spacing:0;
-      font-size:11.5px; font-weight:600; line-height:1.2; white-space:normal;
+      font-size:11px; font-weight:600; line-height:1.2; white-space:normal;
     }
     body.search-open.search-view.search-rail #searchTabs .home-tab.active{
       background:color-mix(in srgb, var(--accent) 13%, transparent); border-right-color:var(--accent); color:var(--accent);
     }
     body.search-open.search-view.search-rail #searchTabs .st-ct{ display:none; }
-    body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; max-width:100%; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab::after{ content:attr(data-n); display:block; font-size:11px; font-weight:500; line-height:1.1; opacity:.75; }
+    /* The name takes what the badge leaves; a long name keeps its words whole and the badge drops to its own line, still on the right. */
+    body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; flex:1 1 0; min-width:min-content; }
+    /* The count is a badge on the right of the name. */
+    body.search-open.search-view.search-rail #searchTabs .home-tab::after{
+      content:attr(data-n); flex:none; margin-left:auto; min-width:18px; height:18px; padding:0 5px; box-sizing:border-box;
+      border-radius:9px; background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim);
+      font-size:10.5px; font-weight:600; line-height:16px; text-align:center;
+    }
     body.search-open.search-view.search-rail #searchTabs .home-tab[data-n='']::after{ display:none; }
+    body.search-open.search-view.search-rail #searchTabs .home-tab.active::after{ color:var(--accent); border-color:var(--accent); }
     /* Wide thumbnails (archive, episodes) shrink a little in the narrower column. */
     body.search-open.search-view.search-rail #stationsGrid .song-row .song-row-art.video-result-art.wide{ width:56px; height:32px; margin:7px 0 8px; }
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(80px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
+    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(100px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
