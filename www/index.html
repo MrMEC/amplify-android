@@ -1154,13 +1154,11 @@
   /* Build 185: with the header slid away, the tabs ride up to the top of the screen. */
   @media (max-width: 900px){ body.hdr-autohide.hdr-stuck.search-view #searchTabs{ top:0; } }
   /* Build 767 (Mark, option B): on a phone held upright the search tabs become a rail down
-     the left edge -- icon, name and count -- so every category shows at once instead of
-     scrolling sideways. Landscape and desktop keep the row of tabs (the icon and the rail
-     count are hidden there). */
-  .home-tab .st-ic{ display:none; }
+     the left edge -- name and count, left aligned, no icons (build 769) -- so every category shows at once instead of
+     scrolling sideways. Landscape and desktop keep the row of tabs. */
   @media (max-width: 900px) and (orientation: portrait){
     body.search-open.search-view.search-rail #searchTabs{
-      position:fixed; left:0; top:var(--search-sheet-h); bottom:var(--mnav-total, 0px); width:76px; z-index:40;
+      position:fixed; left:0; top:var(--search-sheet-h); bottom:var(--mnav-total, 0px); width:80px; z-index:40;
       display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0;
       margin:0; padding:0; overflow-x:hidden; overflow-y:auto; max-width:none;
       background:var(--main-fill, var(--main-bg)); border-right:1px solid var(--border);
@@ -1169,29 +1167,21 @@
     body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
     body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
     body.search-open.search-view.search-rail #searchTabs .home-tab{
-      flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
-      padding:5px 3px; min-height:46px; border:0; border-right:3px solid transparent; border-radius:0;
-      background:none; color:var(--text-dim); text-align:center; text-transform:none; letter-spacing:0;
-      font-size:11px; font-weight:600; line-height:1.15; white-space:normal;
+      flex:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;
+      padding:9px 4px 9px 10px; min-height:44px; border:0; border-right:3px solid transparent; border-radius:0;
+      background:none; color:var(--text-dim); text-align:left; text-transform:none; letter-spacing:0;
+      font-size:11.5px; font-weight:600; line-height:1.2; white-space:normal;
     }
     body.search-open.search-view.search-rail #searchTabs .home-tab.active{
       background:color-mix(in srgb, var(--accent) 13%, transparent); border-right-color:var(--accent); color:var(--accent);
     }
-    body.search-open.search-view.search-rail #searchTabs .st-ic{ display:block; position:relative; width:20px; height:20px; }
-    body.search-open.search-view.search-rail #searchTabs .st-ic svg{ width:20px; height:20px; display:block; }
-    /* The count sits on the icon's corner, so a rail of ten or more categories still fits. */
-    body.search-open.search-view.search-rail #searchTabs .st-ic::after{
-      content:attr(data-n); position:absolute; left:15px; top:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box;
-      border-radius:8px; background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim);
-      font-size:10px; font-weight:600; line-height:14px; text-align:center;
-    }
-    body.search-open.search-view.search-rail #searchTabs .st-ic[data-n='']::after{ display:none; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab.active .st-ic::after{ color:var(--accent); border-color:var(--accent); }
     body.search-open.search-view.search-rail #searchTabs .st-ct{ display:none; }
     body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; max-width:100%; }
+    body.search-open.search-view.search-rail #searchTabs .home-tab::after{ content:attr(data-n); display:block; font-size:11px; font-weight:500; line-height:1.1; opacity:.75; }
+    body.search-open.search-view.search-rail #searchTabs .home-tab[data-n='']::after{ display:none; }
     /* Wide thumbnails (archive, episodes) shrink a little in the narrower column. */
     body.search-open.search-view.search-rail #stationsGrid .song-row .song-row-art.video-result-art.wide{ width:56px; height:32px; margin:7px 0 8px; }
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(76px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
+    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(80px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
@@ -56794,29 +56784,12 @@
     document.body.classList.remove('search-rail');
   }
 
-  // Build 767: the icon drawn above each category on the phone's rail (plain strokes, like the
-  // tab bar's).
-  var SEARCH_TAB_ICONS = {
-    top: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z',
-    stations: 'M3 9h18v11H3z M8 9l8-5 M7.5 14.5h.01 M12 14.5h6',
-    artists: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 20c0-4 3.6-6 8-6s8 2 8 6',
-    albums: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
-    songs: 'M9 18V5l10-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-    musicVideos: 'M3 5h18v14H3z M10 9.5v5l4.5-2.5z',
-    podcasts: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6',
-    audiobooks: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M4 21V5 M8 7h7',
-    videos: 'M4 7h16v13H4z M4 7l3-4h3L7 7 M11 7l3-4h3l-3 4 M10.5 11.5v5l4-2.5z',
-    archive: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
-    channels: 'M4 7h16v12H4z M8 3l4 4 4-4',
-    playlists: 'M4 6h12 M4 11h12 M4 16h7 M18 14v6 M15 17h6'
-  };
   // A tab's label, with the count after it ("Songs (52)") for the row of tabs, and the same
   // count under the name for the rail. The text of the tab is still "Songs (52)" either way.
   function fillSearchTab(btn, g, count){
-    var d = SEARCH_TAB_ICONS[g.id] || SEARCH_TAB_ICONS.top;
+    btn.dataset.n = count ? String(count) : '';
     btn.setAttribute('aria-label', g.label + (count ? ', ' + count : ''));
-    btn.innerHTML = '<span class="st-ic" aria-hidden="true" data-n="' + (count ? count : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg></span>' +
-      '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '</span>' +
+    btn.innerHTML = '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '</span>' +
       '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span>';
   }
 
@@ -56905,7 +56878,7 @@
       return;
     }
 
-    if(group.id === 'videos' || group.id === 'musicVideos' || group.id === 'archive' || group.id === 'audiobooks') stationsGrid.classList.add('grid-songs');
+    if(group.id === 'songs' || group.id === 'videos' || group.id === 'musicVideos' || group.id === 'archive' || group.id === 'audiobooks') stationsGrid.classList.add('grid-songs');
     // Save as Custom Station sits on the Stations tab, centred above the results (build 119).
     if(group.id === 'stations'){
       var bar = document.createElement('div');

@@ -114,8 +114,10 @@ async def main():
             return { tabs: Array.from(t.querySelectorAll('.home-tab')).map(function(b){return b.textContent;}), rail:[r.left,r.top,r.width,r.height], navTop:n.top, gridLeft:g.left, scrollH:t.scrollHeight, clientH:t.clientHeight, bodyCls: document.body.className }; })()""")
           print(theme, json.dumps(info))
           await pg.screenshot(path=f'{shots}/rail-{theme}-top.png')
-          for tab in ('Stations', 'Songs', 'Archive', 'Podcasts'):
+          for tab in ('Songs', 'Stations', 'Archive', 'Podcasts'):
             await pg.evaluate("(function(t){ Array.from(document.querySelectorAll('#searchTabs .home-tab')).filter(function(b){ return b.textContent.indexOf(t)===0; })[0].click(); })('%s')" % tab); await pg.wait_for_timeout(500)
+            if tab == 'Songs':
+              print('song row tops', await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid > .song-row')).map(function(r){var b=r.getBoundingClientRect();return [Math.round(b.top),Math.round(b.height)];})"), 'grid gap', await pg.evaluate("getComputedStyle(document.getElementById('stationsGrid')).rowGap"))
             await pg.screenshot(path=f'{shots}/rail-{theme}-{tab.lower()}.png')
           print('errors', errs[:3])
           await ctx.close()
