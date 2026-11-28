@@ -1169,21 +1169,29 @@
     body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
     body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
     body.search-open.search-view.search-rail #searchTabs .home-tab{
-      flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
-      padding:9px 3px; min-height:56px; border:0; border-right:3px solid transparent; border-radius:0;
+      flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+      padding:5px 3px; min-height:46px; border:0; border-right:3px solid transparent; border-radius:0;
       background:none; color:var(--text-dim); text-align:center; text-transform:none; letter-spacing:0;
       font-size:11px; font-weight:600; line-height:1.15; white-space:normal;
     }
     body.search-open.search-view.search-rail #searchTabs .home-tab.active{
       background:color-mix(in srgb, var(--accent) 13%, transparent); border-right-color:var(--accent); color:var(--accent);
     }
-    body.search-open.search-view.search-rail #searchTabs .st-ic{ display:block; width:22px; height:22px; }
-    body.search-open.search-view.search-rail #searchTabs .st-ic svg{ width:22px; height:22px; display:block; }
+    body.search-open.search-view.search-rail #searchTabs .st-ic{ display:block; position:relative; width:20px; height:20px; }
+    body.search-open.search-view.search-rail #searchTabs .st-ic svg{ width:20px; height:20px; display:block; }
+    /* The count sits on the icon's corner, so a rail of ten or more categories still fits. */
+    body.search-open.search-view.search-rail #searchTabs .st-ic::after{
+      content:attr(data-n); position:absolute; left:15px; top:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box;
+      border-radius:8px; background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim);
+      font-size:10px; font-weight:600; line-height:14px; text-align:center;
+    }
+    body.search-open.search-view.search-rail #searchTabs .st-ic[data-n='']::after{ display:none; }
+    body.search-open.search-view.search-rail #searchTabs .home-tab.active .st-ic::after{ color:var(--accent); border-color:var(--accent); }
     body.search-open.search-view.search-rail #searchTabs .st-ct{ display:none; }
     body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; max-width:100%; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab::after{ content:attr(data-n); display:block; font-size:11px; font-weight:500; line-height:1; opacity:.8; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab[data-n='']::after{ display:none; }
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(76px + 12px - var(--main-pad)); }
+    /* Wide thumbnails (archive, episodes) shrink a little in the narrower column. */
+    body.search-open.search-view.search-rail #stationsGrid .song-row .song-row-art.video-result-art.wide{ width:56px; height:32px; margin:7px 0 8px; }
+    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(76px + 12px - var(--main-pad)); margin-right:calc(14px - var(--main-pad)); }
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
@@ -56806,9 +56814,8 @@
   // count under the name for the rail. The text of the tab is still "Songs (52)" either way.
   function fillSearchTab(btn, g, count){
     var d = SEARCH_TAB_ICONS[g.id] || SEARCH_TAB_ICONS.top;
-    btn.dataset.n = count ? String(count) : '';
     btn.setAttribute('aria-label', g.label + (count ? ', ' + count : ''));
-    btn.innerHTML = '<span class="st-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg></span>' +
+    btn.innerHTML = '<span class="st-ic" aria-hidden="true" data-n="' + (count ? count : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg></span>' +
       '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '</span>' +
       '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span>';
   }
