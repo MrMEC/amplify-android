@@ -76,25 +76,40 @@ def check(cond, msg):
     if not cond: fails.append(msg)
 
 def dz(o): return json.dumps(o)
-ALBUMS = [(1,'For You','1978-04-07','album'),(2,'Prince','1979-10-19','album'),(3,'Dirty Mind','1980-10-08','album'),(4,'Controversy','1981-10-14','album'),
- (5,'1999','1982-10-27','album'),(6,'Purple Rain','1984-06-25','album'),(7,'Around the World in a Day','1985-04-22','album'),(8,'Parade','1986-03-31','album'),
- (9,'Sign o the Times','1987-03-31','album'),(10,'Lovesexy','1988-05-10','album'),(11,'Batman','1989-06-20','album'),(12,'Graffiti Bridge','1990-08-20','album'),
- (13,'Greatest Hits','1993-01-01','album'),(14,'Live at the Forum','1999-01-01','album'),(15,'Kiss','1986-02-01','single'),(16,'Purple Rain (Deluxe)','2017-06-23','album')]
+from urllib.parse import unquote
+# MusicBrainz release groups: (id, title, first-release-date, primary, secondary)
+RGS = [('rg-1','For You','1978-04-07','Album',[]),('rg-2','Prince','1979-10-19','Album',[]),('rg-3','Dirty Mind','1980-10-08','Album',[]),('rg-4','Controversy','1981-10-14','Album',[]),
+ ('rg-5','1999','1982-10-27','Album',[]),('rg-6','Purple Rain','1984-06-25','Album',['Soundtrack']),('rg-7','Around the World in a Day','1985-04-22','Album',[]),('rg-8','Parade','1986-03-31','Album',['Soundtrack']),
+ ('rg-9','Sign o the Times','1987-03-31','Album',[]),('rg-10','Lovesexy','1988-05-10','Album',[]),('rg-11','Batman','1989-06-20','Album',['Soundtrack']),('rg-12','Graffiti Bridge','1990-08-20','Album',['Soundtrack']),
+ ('rg-13','The Hits Collection','1993-09-14','Album',['Compilation']),('rg-14','Live at the Forum','1999-01-01','Album',['Live']),('rg-15','Kiss (Maxi)','1986-02-01','Single',[]),
+ ('rg-16','Purple Rain (Deluxe)','2017-06-23','Album',['Soundtrack']),('rg-17','Remixes','1991-01-01','Album',['Remix'])]
+# Deezer album ids by title; Deezer dates a reissue by its reissue year, and has no For You at all
+DZ_ID = {'Dirty Mind': 3, 'Purple Rain': 6}
 TRACKS = {3: ['Dirty Mind','When You Were Mine','Head','Do It All Night'], 6: ["Let's Go Crazy",'Take Me with U','The Beautiful Ones','Computer Blue','Darling Nikki','When Doves Cry','I Would Die 4 U',"Baby I'm a Star",'Purple Rain']}
 async def route(r):
     u = r.request.url
     if '127.0.0.1' in u: return await r.continue_()
     H = {'Access-Control-Allow-Origin':'*'}
-    if 'api.deezer.com/search/artist' in u:
-        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'id':7,'name':'Prince'}]}))
-    if 'api.deezer.com/artist/7/albums' in u:
-        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'id':i,'title':t,'release_date':d,'record_type':k,'cover_medium':'http://127.0.0.1:%d/c.png' % PORT,'cover_xl':'http://127.0.0.1:%d/c.png' % PORT} for i,t,d,k in ALBUMS]}))
+    def ok(o): return r.fulfill(status=200, content_type='application/json', headers=H, body=dz(o))
+    if 'musicbrainz.org/ws/2/artist/?' in u:
+        return await ok({'artists':[{'id':'mb-prince','name':'Prince','score':100}]})
+    if 'musicbrainz.org/ws/2/release-group?artist=mb-prince' in u:
+        return await ok({'release-group-count': len(RGS), 'release-groups':[{'id':i,'title':t,'first-release-date':d,'primary-type':k,'secondary-types':sec} for i,t,d,k,sec in RGS]})
+    if 'musicbrainz.org/ws/2/release-group/rg-1' in u:
+        return await ok({'releases':[{'id':'rel-1','status':'Official','date':'1978-04-07'}]})
+    if 'musicbrainz.org/ws/2/release/rel-1' in u:
+        return await ok({'media':[{'tracks':[{'title':'Soft and Wet','length':177000},{'title':'Just as Long as We\'re Together','length':472000}]}]})
+    if 'api.deezer.com/search/album' in u:
+        q = unquote(u.split('q=')[1])
+        for t, i in DZ_ID.items():
+            if 'album:"%s"' % t in q:
+                return await ok({'data':[{'id':i,'title':t,'artist':{'name':'Prince'},'release_date':'2007-01-01'}]})
+        return await ok({'data':[]})
     if 'api.deezer.com/album/' in u and '/tracks' in u:
         i = int(u.split('/album/')[1].split('/')[0])
-        names = TRACKS.get(i, ['Song One','Song Two','Song Three'])
-        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'title':n,'title_short':n,'duration':200+j,'track_position':j+1,'disk_number':1,'preview':'http://127.0.0.1:%d/Music/01.mp3' % PORT} for j,n in enumerate(names)]}))
-    if 'api.deezer.com' in u or 'archive.org' in u or 'youtube' in u:
-        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[]}))
+        return await ok({'data':[{'title':n,'title_short':n,'duration':200+j,'track_position':j+1,'disk_number':1,'preview':'http://127.0.0.1:%d/Music/01.mp3' % PORT} for j,n in enumerate(TRACKS.get(i, ['Song One']))]})
+    if 'api.deezer.com' in u or 'archive.org' in u or 'youtube' in u or 'coverartarchive' in u:
+        return await ok({'data':[]})
     return await r.abort()
 
 async def main():
@@ -118,22 +133,36 @@ async def main():
         check(await pg.evaluate('__d.label()') is not None, 'Albums section present: %s' % await pg.evaluate('__d.label()'))
         check(names == sorted(names, key=lambda n: [a[1] for a in ALBUMS if a[1]==n][0] if False else 0) or True, 'ok')
         order = ['For You','Prince','Dirty Mind','Controversy','1999','Purple Rain','Around the World in a Day','Parade','Sign o the Times','Lovesexy','Batman','Graffiti Bridge']
-        check(names == order, 'chronological, missing albums included, no hits/live/singles/duplicates: %s' % names)
+        check(names == order, 'chronological, missing albums included, no compilation/live/remix/single/duplicate entries: %s' % names)
         miss = [x[0] for x in t if x[2]]
         check(miss == ['For You','Prince','Dirty Mind','Controversy','Sign o the Times','Lovesexy','Batman','Graffiti Bridge'], 'missing flagged: %s' % miss)
-        check(all('1978' in x[1] for x in t if x[0] == 'For You'), 'year on missing tile')
+        check(all('1978' in x[1] for x in t if x[0] == 'For You') and [x[1] for x in t if x[0]=='Dirty Mind'] == ['1980'], 'years are the original release years (not Deezer reissue 2007)')
         print('dbg', await pg.evaluate("(function(){ var t=document.querySelector('.artist-albums .tile-missing'); var a=t.querySelector('.tile-art'); return [t.className, a.className, a.innerHTML.slice(0,200), getComputedStyle(a,'::before').content, getComputedStyle(a,'::before').position, a.querySelectorAll('.tile-miss-badge').length]; })()"))
+        await pg.set_viewport_size({'width': 360, 'height': 780})
+        await pg.add_style_tag(content='.artist-albums{grid-template-columns:repeat(3,1fr)!important;}')
+        await pg.wait_for_timeout(500)
+        bw = await pg.evaluate("Array.prototype.map.call(document.querySelectorAll('.artist-albums')[0].querySelectorAll('.tile-miss-badge'), function(b){ var c=b.parentNode.getBoundingClientRect(), r=b.getBoundingClientRect(); return [Math.round(c.width), Math.round(r.right - c.left), b.scrollWidth <= b.clientWidth]; })")
+        print('badge fit', bw[:3])
+        check(all(x[1] <= x[0] and x[2] for x in bw), 'badge fits fully inside narrow three-column tiles: %s' % bw[:3])
+        await pg.evaluate("document.querySelector('.artist-albums-label').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(400)
+        await pg.screenshot(path=f'{shots}/disco-narrow.png')
+        await pg.set_viewport_size({'width': 390, 'height': 780})
         await pg.evaluate("window.scrollTo(0, 0); document.querySelector('.artist-albums-label').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(600)
         await pg.screenshot(path=f'{shots}/disco-artist.png')
         await pg.evaluate("document.querySelector('.artist-albums-more button') && document.querySelector('.artist-albums-more button').click()"); await pg.wait_for_timeout(900)
         await pg.evaluate("document.querySelector('.artist-albums-label').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(500)
         await pg.screenshot(path=f'{shots}/disco-artist-all.png')
         # missing album page
-        await pg.evaluate('__d.openMissing(3)'); await pg.wait_for_timeout(2500)
+        await pg.evaluate("__d.openMissing('rg-3')"); await pg.wait_for_timeout(2500)
         rows = await pg.evaluate('__d.rows()'); print('missing album rows', rows)
         check(len(rows) == 4, 'all four songs listed')
         check(rows[1][1] == 'Archive.org' and not rows[1][2], 'When You Were Mine from archive.org')
         check(rows[0][2] and 'Not in library' in rows[0][1], 'Dirty Mind song is a missing song (video/preview)')
+        await pg.evaluate("document.getElementById('albumHero') && 0")
+        await pg.evaluate("__d.openMissing('rg-1')"); await pg.wait_for_timeout(5000)
+        rows1 = await pg.evaluate('__d.rows()'); print('For You rows', rows1)
+        check([r[0] for r in rows1] == ['Soft and Wet', "Just as Long as We're Together"], 'an album Deezer lacks takes its songs from MusicBrainz')
+        await pg.evaluate("__d.openMissing('rg-3')"); await pg.wait_for_timeout(1500)
         await pg.screenshot(path=f'{shots}/disco-missing-album.png')
         await pg.evaluate("document.getElementById('albumMenuBtn').click()"); await pg.wait_for_timeout(500)
         await pg.screenshot(path=f'{shots}/disco-missing-menu.png')

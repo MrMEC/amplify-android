@@ -7,5 +7,5 @@ window.__d = {
   openMissing: function(id){ var rec = discoMap()['prince']; var d = rec.albums.filter(function(a){ return a.id === id; })[0]; openDiscoAlbum(d, findArtistEntry('prince')); },
   openOwn: function(name){ var al = buildAlbumIndex().filter(function(a){ return a.album === name; })[0]; openAlbumPage(al.key, 'prince'); },
   rows: function(){ return Array.prototype.map.call(document.querySelectorAll('#stationsGrid .song-row'), function(r){ return [(r.querySelector('.song-row-title') || {}).textContent, (r.querySelector('.song-row-sub') || {}).textContent || '', r.classList.contains('disco-miss')]; }); },
-  items: function(id){ var a = streamAlbums['dz:' + id]; return a && a.tracks ? a.tracks.map(function(t){ return t.type + ':' + t.name; }) : null; }
+  items: function(id){ var a = streamAlbums['rg:' + id]; return a && a.tracks ? a.tracks.map(function(t){ return t.type + ':' + t.name; }) : null; }
 };

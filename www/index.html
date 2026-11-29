@@ -1310,8 +1310,8 @@
   .tile-art img{ width:100%; height:100%; object-fit:cover; display:block; max-width:none; }
   /* Build 775: an album the library lacks: its cover dimmed, with a badge, laid over the tile's art. */
   .tile.tile-missing{ position:relative; }
-  .tile-miss-cover{ position:absolute; top:0; left:0; width:100%; aspect-ratio:1/1; border-radius:8.5px; background:rgba(0,0,0,.45); pointer-events:none; }
-  .tile-miss-badge{ position:absolute; left:6px; bottom:6px; padding:2px 8px; border-radius:999px; background:rgba(0,0,0,.78); color:#fff; font-size:10.5px; font-weight:600; line-height:1.5; letter-spacing:.01em; white-space:nowrap; }
+  .tile-miss-cover{ position:absolute; top:0; left:0; width:100%; aspect-ratio:1/1; border-radius:8.5px; background:rgba(0,0,0,.45); pointer-events:none; container-type:inline-size; }
+  .tile-miss-badge{ position:absolute; left:5px; bottom:5px; max-width:calc(100% - 10px); box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; padding:2px 6px; border-radius:999px; background:rgba(0,0,0,.78); color:#fff; font-size:min(10.5px, 8.6cqw); font-weight:600; line-height:1.5; letter-spacing:.01em; white-space:nowrap; }
   .song-row.disco-miss .song-row-title{ opacity:.82; }
   .song-row.disco-miss .song-row-sub, .song-row.disco-ia .song-row-sub{ font-size:11.5px; }
   /* Build 414: a small or wide station logo sits whole and crisp in the middle of a blurred,
@@ -48014,12 +48014,13 @@
   // ================================================================
   // Build 775 (Mark): the whole discography on an artist's page
   // ================================================================
-  // The Albums section lists every studio album and EP of the artist (Deezer's discography, kept a
-  // month), oldest first, with the ones you don't have marked "Not in library". A missing album opens
+  // The Albums section lists every album of the artist (MusicBrainz's album release groups with their
+  // first release date, kept a month: Deezer calls maxi-singles albums and dates a reissue by its
+  // reissue year), oldest first, with the ones you don't have marked "Not in library". A missing album opens
   // a page of all its songs; each song you lack plays from archive.org when the artist's Now
   // Streaming albums have it, else as its music video (YouTube) when one is found, else as Deezer's
   // 30-second preview. An album you only part own lists its missing songs the same way.
-  var DISCO_KEY = 'amplifyDisco1', DISCO_TR_KEY = 'amplifyDiscoTracks1';
+  var DISCO_KEY = 'amplifyDisco2', DISCO_TR_KEY = 'amplifyDiscoTracks2';
   var DISCO_TTL_MS = 30 * 864e5, DISCO_MISS_MS = 2 * 864e5, DISCO_MAX = 150, DISCO_TR_MAX = 300;
   var discoStore = null, discoTrStore = null, discoPending = {}, discoTrMem = {}, discoTrPending = {};
   function discoMap(){ if(!discoStore) discoStore = lsGet(DISCO_KEY) || {}; return discoStore; }
@@ -48034,31 +48035,42 @@
     if(ks.length > DISCO_TR_MAX){ ks.sort(function(a, b){ return (m[a].ts || 0) - (m[b].ts || 0); }); ks.slice(0, ks.length - DISCO_TR_MAX).forEach(function(k){ delete m[k]; }); }
     lsPut(DISCO_TR_KEY, m);
   }
-  // Albums that are not the artist's own studio records.
-  var DISCO_SKIP_RE = /\b(live|greatest hits|best of|collection|anthology|remix(?:es|ed)?|karaoke|tribute|instrumentals?|demos?|bootleg|unplugged|essentials?|box set|compilation|hits)\b/i;
+  // Albums that are not the artist's own studio records, by title (MusicBrainz's types do the rest).
+  var DISCO_SKIP_RE = /\b(greatest hits|best of|karaoke|tribute)\b/i;
+  var DISCO_BAD_TYPES = { 'compilation': 1, 'live': 1, 'remix': 1, 'dj-mix': 1, 'mixtape/street': 1, 'demo': 1, 'spokenword': 1, 'interview': 1, 'audiobook': 1, 'audio drama': 1, 'field recording': 1 };
   function discoKey(t){ return popAlbKey(t) || normTitle(t); }
   function discoFresh(rec, k){ return !!rec && (rec.an || '') === aliasSigFor(k) && Date.now() - (rec.ts || 0) < ((rec.albums && rec.albums.length) ? DISCO_TTL_MS : DISCO_MISS_MS); }
-  // [{ id, t, y, c, x }]: Deezer's albums and EPs of the artist, one per title, earliest release.
+  // [{ id, t, y, c, x }]: the artist's albums (MusicBrainz release groups of type Album, none that are
+  // also a compilation, live, remix, demo...; a soundtrack counts), one per title, with the year of the
+  // first release of any kind, and their Cover Art Archive covers.
   function loadDisco(entry){
     var k = entry.key, rec = discoMap()[k];
     if(discoFresh(rec, k)) return Promise.resolve(rec);
     if(discoPending[k]) return discoPending[k];
-    var name = artistOnlineNames(entry)[0] || entry.name;
-    var p = deezerAsk(DZ + 'search/artist?limit=8&q=' + encodeURIComponent(name)).then(function(d){
-      var hit = ((d && d.data) || []).filter(function(a){ return artistMatchKey(a.name || '') === k; })[0];
-      if(!hit) return [];
-      return deezerAsk(DZ + 'artist/' + hit.id + '/albums?limit=100').then(function(r){
+    var name = sanitizeArtistName(artistOnlineNames(entry)[0] || entry.name) || entry.name;
+    var p = mbGet('artist/?limit=6&query=' + encodeURIComponent('artist:' + luceneQuote(name))).then(function(d){
+      var c = ((d && d.artists) || []).filter(function(a){ return (a.score || 0) >= 90 && artistMatchKey(a.name || '') === k; });
+      c.sort(function(a, b){ return (b.score || 0) - (a.score || 0); });
+      if(!c.length) return [];
+      var all = [];
+      function page(off){
+        return mbGet('release-group?artist=' + c[0].id + '&type=album&limit=100&offset=' + off).then(function(r){
+          var l = (r && r['release-groups']) || [];
+          all = all.concat(l);
+          if(l.length && all.length < ((r && r['release-group-count']) || 0) && off < 300) return page(off + 100);
+          return all;
+        });
+      }
+      return page(0).then(function(list){
         var by = {};
-        ((r && r.data) || []).forEach(function(a){
-          if(!a || !a.id || !a.title) return;
-          var rt = String(a.record_type || 'album').toLowerCase();
-          if(rt !== 'album' && rt !== 'ep') return;
-          if(DISCO_SKIP_RE.test(a.title)) return;
-          var kk = discoKey(a.title), y = /^(\d{4})/.exec(a.release_date || '');
-          var rec2 = { id: a.id, t: a.title, y: (y && y[1] !== '0000') ? y[1] : '', c: (a.cover_medium && !/\/images\/cover\/\//.test(a.cover_medium)) ? a.cover_medium : '',
-            x: (a.cover_xl && !/\/images\/cover\/\//.test(a.cover_xl)) ? a.cover_xl : '' };
+        list.forEach(function(g){
+          if(!g || !g.id || !g.title || String(g['primary-type'] || 'Album').toLowerCase() !== 'album') return;
+          if((g['secondary-types'] || []).some(function(t){ return DISCO_BAD_TYPES[String(t).toLowerCase()]; })) return;
+          if(DISCO_SKIP_RE.test(g.title)) return;
+          var kk = discoKey(g.title), y = /^(\d{4})/.exec(g['first-release-date'] || '');
+          var one = { id: g.id, t: g.title, y: y ? y[1] : '', c: CAA_BASE + 'release-group/' + g.id + '/front-250', x: CAA_BASE + 'release-group/' + g.id + '/front-500' };
           var old = by[kk];
-          if(!old || (rec2.y && (!old.y || rec2.y < old.y))) by[kk] = rec2;
+          if(!old || (one.y && (!old.y || one.y < old.y))) by[kk] = one;
         });
         return Object.keys(by).map(function(x){ return by[x]; });
       });
@@ -48107,7 +48119,7 @@
     var d = r.dz;
     var tile = buildEntityTile({
       key: 'dalbum:' + d.id, entity: 'album', name: d.t, sub: d.y || 'Album',
-      artFrom: { type: 'podcast', guid: 'dz:' + d.id + '/cover', name: d.t, favicon: d.c || d.x || '' },
+      artFrom: { type: 'podcast', guid: 'rg:' + d.id + '/cover', name: d.t, favicon: d.c || d.x || '' },
       onClick: function(){ openDiscoAlbum(d, entry); }
     });
     tile.classList.add('tile-missing');
@@ -48178,16 +48190,49 @@
     });
   }
 
-  // ---- an album's songs from Deezer: [{ t, d, n, p }] (title, seconds, position, preview)
-  function discoTracksOf(d){
+  // ---- an album's songs: [{ t, d, n, p }] (title, seconds, position, preview). Deezer's list of the same
+  // album (with 30-second previews), else MusicBrainz's earliest release of it.
+  function discoDeezerTracks(d, entry){
+    var art = sanitizeArtistName(entry.name) || entry.name, want = discoKey(d.t);
+    function pick(r){
+      var c = ((r && r.data) || []).filter(function(x){ return x && x.id && discoKey(x.title) === want && clSameArtist(x.artist && x.artist.name, art); });
+      c.sort(function(a, b){
+        var ae = a.title === d.t ? 0 : 1, be = b.title === d.t ? 0 : 1;
+        if(ae !== be) return ae - be;
+        return String(a.release_date || '9999') < String(b.release_date || '9999') ? -1 : 1;
+      });
+      return c[0] || null;
+    }
+    return deezerAsk(DZ + 'search/album?limit=25&q=' + encodeURIComponent('artist:' + dzQ(art) + ' album:' + dzQ(d.t))).then(function(r){
+      return pick(r) || deezerAsk(DZ + 'search/album?limit=25&q=' + encodeURIComponent(art + ' ' + d.t)).then(pick);
+    }).then(function(hit){
+      if(!hit) return [];
+      return deezerAsk(DZ + 'album/' + hit.id + '/tracks?limit=100').then(function(r){
+        return ((r && r.data) || []).filter(function(x){ return x && x.title; }).map(function(x){
+          return { t: x.title_short || x.title, d: x.duration || 0, n: (x.disk_number || 1) * 1000 + (x.track_position || 0), p: x.preview || '' };
+        });
+      });
+    })['catch'](function(){ return []; });
+  }
+  function discoMbTracks(d){
+    return mbGet('release-group/' + d.id + '?inc=releases').then(function(g){
+      var rels = ((g && g.releases) || []).filter(function(r){ return !r.status || r.status === 'Official'; });
+      if(!rels.length) rels = (g && g.releases) || [];
+      rels.sort(function(a, b){ return String(a.date || '9999') < String(b.date || '9999') ? -1 : 1; });
+      if(!rels.length) return [];
+      return mbGet('release/' + rels[0].id + '?inc=recordings').then(function(r){
+        var out = [];
+        ((r && r.media) || []).forEach(function(m, mi){ (m.tracks || []).forEach(function(t, ti){ out.push({ t: t.title, d: Math.round((t.length || 0) / 1000), n: (mi + 1) * 1000 + ti, p: '' }); }); });
+        return out;
+      });
+    })['catch'](function(){ return []; });
+  }
+  function discoTracksOf(d, entry){
     var rec = discoTrMap()[d.id];
     if(rec && Date.now() - (rec.ts || 0) < DISCO_TTL_MS && rec.tr && rec.tr.length)
       return Promise.resolve(discoTrMem[d.id] || rec.tr.map(function(x){ return { t: x[0], d: x[1], n: x[2], p: '' }; }));
     if(discoTrPending[d.id]) return discoTrPending[d.id];
-    var p = deezerAsk(DZ + 'album/' + d.id + '/tracks?limit=100').then(function(r){
-      var tr = ((r && r.data) || []).filter(function(x){ return x && x.title; }).map(function(x){
-        return { t: x.title_short || x.title, d: x.duration || 0, n: (x.disk_number || 1) * 1000 + (x.track_position || 0), p: x.preview || '' };
-      });
+    var p = discoDeezerTracks(d, entry).then(function(tr){ return tr.length ? tr : discoMbTracks(d); }).then(function(tr){
       tr.sort(function(a, b){ return a.n - b.n; });
       tr.forEach(function(x, i){ x.n = i + 1; });
       if(tr.length){
@@ -48249,15 +48294,15 @@
     return Promise.race([Promise.resolve(loadArtistStreaming(entry))['catch'](function(){}), new Promise(function(r){ setTimeout(r, 8000); })]);
   }
   function discoLoadItems(entry, d, own){
-    return Promise.all([discoTracksOf(d), discoWaitArchive(entry)]).then(function(r){ return discoBuildItems(entry, d, r[0], own); });
+    return Promise.all([discoTracksOf(d, entry), discoWaitArchive(entry)]).then(function(r){ return discoBuildItems(entry, d, r[0], own); });
   }
   // The page of an album the library doesn't have.
   function openDiscoAlbum(d, entry){
-    var key = 'dz:' + d.id;
+    var key = 'rg:' + d.id;
     var al = streamAlbums[key];
     if(!al){
       al = streamAlbums[key] = { key: key, disco: true, album: d.t, artist: entry.name, year: d.y || '', various: false, tracks: [], loading: true, dz: d,
-        artFrom: { type: 'podcast', guid: 'dz:' + d.id + '/cover', name: d.t, favicon: d.x || d.c || '' } };
+        artFrom: { type: 'podcast', guid: 'rg:' + d.id + '/cover', name: d.t, favicon: d.x || d.c || '' } };
     }
     slideOverTo(function(){ openAlbumPageNow(key, entry.key); });
     if(!al.loading) return;
