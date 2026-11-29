@@ -128,6 +128,13 @@ async def main():
         await pg.evaluate("document.getElementById('addMusicOverlay') && document.getElementById('addMusicOverlay').classList.remove('open')")
         await pg.evaluate('__d.nsSeed()')
         await pg.evaluate('__d.open()'); await pg.wait_for_timeout(3500)
+        t0 = [x[0] for x in await pg.evaluate('__d.tiles()')]
+        check(await pg.evaluate('__d.cb()') is True, 'In Library is checked by default')
+        check(t0 == ['1999','Purple Rain','Around the World in a Day','Parade'], 'checked: only albums in the library: %s' % t0)
+        await pg.evaluate("window.scrollBy(0, document.querySelector('.artist-albums-label').getBoundingClientRect().top - 150)"); await pg.wait_for_timeout(400)
+        await pg.screenshot(path=f'{shots}/disco-checked.png')
+        await pg.evaluate("document.querySelector('.artist-albums-label .albums-inlib input').click()"); await pg.wait_for_timeout(800)
+        check(await pg.evaluate('__d.cb()') is False, 'unchecked after a tap')
         t = await pg.evaluate('__d.tiles()'); print('tiles', t)
         names = [x[0] for x in t]
         check(await pg.evaluate('__d.label()') is not None, 'Albums section present: %s' % await pg.evaluate('__d.label()'))
@@ -183,6 +190,11 @@ async def main():
         cur = await pg.evaluate("document.getElementById('playerTitle') ? document.getElementById('playerTitle').textContent : ''")
         print('after tap', cur)
         await pg.screenshot(path=f'{shots}/disco-missing-play.png')
+        # the next artist starts checked again
+        await pg.evaluate("__d.openArtist('madonna')"); await pg.wait_for_timeout(1500)
+        await pg.evaluate("__d.open()"); await pg.wait_for_timeout(2500)
+        check(await pg.evaluate('__d.show()') == ['prince', False], 'back on the first artist after another: checked again %s' % await pg.evaluate('__d.show()'))
+        check(await pg.evaluate('__d.cb()') is True, 'In Library checked for the next artist')
         print('errors', errs[:4])
         await b.close()
 asyncio.run(main())

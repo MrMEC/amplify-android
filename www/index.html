@@ -1308,6 +1308,8 @@
   .tile:hover .tile-art{ filter:brightness(1.08); box-shadow:0 6px 18px rgba(0,0,0,.4); }
   .tile.playing .tile-art{ outline:3px solid var(--accent); outline-offset:2px; }
   .tile-art img{ width:100%; height:100%; object-fit:cover; display:block; max-width:none; }
+  .albums-inlib{ margin-left:auto; display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text-dim); cursor:pointer; user-select:none; }
+  .albums-inlib input{ width:18px; height:18px; margin:0; accent-color:var(--accent); cursor:pointer; }
   /* Build 775: an album the library lacks: its cover dimmed, with a badge, laid over the tile's art. */
   .tile.tile-missing{ position:relative; }
   .tile-miss-cover{ position:absolute; top:0; left:0; width:100%; aspect-ratio:1/1; border-radius:8.5px; background:rgba(0,0,0,.45); pointer-events:none; container-type:inline-size; }
@@ -48132,15 +48134,33 @@
     tile.appendChild(cov);
     return tile;
   }
+  var discoShowKey = null, discoShowMissing = false;   // the artist whose Albums show the ones the library lacks (In Library unchecked)
   // Appends the Albums section (before `anchor` when one is given); returns the number of albums.
   function renderArtistAlbumsSection(entry, key, anchor){
     var rec = discoMap()[entry.key];
     if(rec && (rec.an || '') !== aliasSigFor(entry.key)) rec = null;
     var rows = discoRows(entry, buildAlbumIndex(entry.tracks), rec);
     if(!rows.length) return 0;
+    // Build 777 (Mark): "In Library" at the right of the heading. Checked (every artist starts that way):
+    // only the albums you have. Unchecked: the albums you lack too, oldest first, marked. It is checked
+    // again for the next artist.
+    if(discoShowKey !== entry.key){ discoShowKey = entry.key; discoShowMissing = false; }
+    var hasMissing = rows.some(function(r){ return !r.own; });
+    if(hasMissing && !discoShowMissing) rows = rows.filter(function(r){ return !!r.own; });
     var nodes = [];
     var label = appendGridSection('Albums', rows.length);
     label.classList.add('artist-albums-label');
+    if(hasMissing){
+      var lab = document.createElement('label');
+      lab.className = 'albums-inlib';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = !discoShowMissing;
+      cb.setAttribute('aria-label', 'In Library');
+      cb.addEventListener('change', function(){ discoShowMissing = !cb.checked; refreshArtistAlbums(entry); });
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode('In Library'));
+      label.appendChild(lab);
+    }
     nodes.push(label);
     // The albums get a box of their own rather than going straight into the page grid,
     // because a deep catalogue has to be collapsible and a height can only be animated on
