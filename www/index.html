@@ -19607,6 +19607,14 @@
   }
   function isLocalTrack(t){ return trackType(t) === 'local'; }
   function isPodcastTrack(t){ return trackType(t) === 'podcast'; }
+  // Build 774 (Mark): a song from archive.org (an artist page's play, an album, the artist radio)
+  // is stored as a 'podcast' object but is a song to the listener: Previous/Next, no 15/30 skips.
+  function isArchiveSong(t){
+    return !!t && t.type === 'podcast' && /^ia:/.test(String(t.guid || '')) && !t.archiveVideo
+      && !!(t.iaKeep || t.iaAlbum) && !isAudiobookGuid(t.guid);
+  }
+  // A real episode or audiobook section: the podcast controls.
+  function isPodcastEpisode(t){ return isPodcastTrack(t) && !isArchiveSong(t); }
   // A Top 100 chart song (build 212): shown with its cover; tapping plays its music video.
   function isChartSong(t){ return !!t && t.type === 'chartsong'; }
 
@@ -43450,7 +43458,7 @@
   }
   function savePodcastSpeed(v){
     try{ localStorage.setItem(PODCAST_SPEED_KEY, String(v)); }catch(e){}
-    if(currentStation && isPodcastTrack(currentStation)){
+    if(currentStation && isPodcastEpisode(currentStation)){
       try{ audio.playbackRate = v; }catch(e){}
     }
   }
@@ -45086,7 +45094,7 @@
   // shown or hidden individually rather than through a wrapping container.
   function syncNpPodcastControls(){
     var st = npTarget();
-    var show = !!(st && !st.liveCh && (isPodcastTrack(st) || isLocalVideo(st)));
+    var show = !!(st && !st.liveCh && (isPodcastEpisode(st) || isLocalVideo(st)));
     npSkipBackBtn.style.display = show ? '' : 'none';
     npSkipFwdBtn.style.display = show ? '' : 'none';
     // A video skips 10 seconds either way; a podcast as far as Settings > Playback says.
@@ -45318,7 +45326,7 @@
   function updateMediaSession(track){
     if(!HAS_MEDIA_SESSION || !track) return;
     var isLocal = isLocalTrack(track);
-    var isPodcast = isPodcastTrack(track);
+    var isPodcast = isPodcastEpisode(track);
     mediaArtworkUrl(track).then(function(art){
       // A late artwork lookup must not overwrite metadata for a track that has since changed.
       if(!currentStation || favKey(currentStation) !== favKey(track)) return;
@@ -51403,7 +51411,7 @@
     // have too.
     var local = !!currentStation && isLocalTrack(currentStation);
     var inQueue = !!currentStation && isQueueCurrent(currentStation);
-    var canPrev = (local || inQueue) && (queueHasPrev() || (playingFromUpNext && queueIndex >= 0) || carFollowing());
+    var canPrev = (local || inQueue || (!!currentStation && isArchiveSong(currentStation))) && (queueHasPrev() || (playingFromUpNext && queueIndex >= 0) || carFollowing());
     var canNext = !!currentStation && hasNextInLine();
     // The Now Playing screen can be showing a station other than the one playing, in which
     // case its buttons would be stepping something that is not on screen. The bar has no
@@ -51420,7 +51428,7 @@
   function syncNpStepVisibility(){
     var st = npTarget();
     var local = isLocalTrack(st);
-    var stream = !!st && !local && !isPodcastTrack(st) && !isLocalVideo(st);
+    var stream = !!st && !local && !isPodcastEpisode(st) && !isLocalVideo(st);
     // The two always come as a pair so Play stays centred in the row: a station showing
     // Next for its Up Next gets a Previous beside it too, disabled (see updateStepButtons).
     var showSteps = local || (stream && npIsCurrent() && (upNext.length || isQueueCurrent(st)
@@ -51434,7 +51442,7 @@
   // goes back to the album/playlist song that was interrupted.
   function stepBack(){
     if(carFollowing() && carSkipHook){ carSkipHook(false); return; }
-    if(currentStation && isLocalTrack(currentStation) && audio.currentTime > 3){
+    if(currentStation && (isLocalTrack(currentStation) || isArchiveSong(currentStation)) && audio.currentTime > 3){
       try{ audio.currentTime = 0; }catch(e){}
       return;
     }
@@ -51541,7 +51549,7 @@
   function onQueueContextChanged(){
     topUpArtistRadio();
     updateStepButtons();
-    if(currentStation && HAS_MEDIA_SESSION) setMediaSessionHandlers(isLocalTrack(currentStation), isPodcastTrack(currentStation));
+    if(currentStation && HAS_MEDIA_SESSION) setMediaSessionHandlers(isLocalTrack(currentStation), isPodcastEpisode(currentStation));
     if(nowPlayingScreen.style.display === 'flex') syncNpStepVisibility();
     if(queuePanelOpen) renderQueuePanel();
   }
@@ -60092,7 +60100,7 @@
     function stillWanted(){ return currentStation === episode; }
     tryPlayUrl(url).then(function(){
       if(!stillWanted()) return;
-      try{ audio.playbackRate = loadPodcastSpeed(); }catch(e){}
+      try{ audio.playbackRate = isArchiveSong(episode) ? 1 : loadPodcastSpeed(); }catch(e){}
       if(!episode.liveAd && !episode.iaNoHistory) resumePodcastPosition(episode);
       onPlaybackSuccess(episode);
       if(!episode.liveAd && !episode.iaNoHistory) markPodcastEpisodePlayed(episode);

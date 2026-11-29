@@ -9,3 +9,9 @@ window.__r = { seedable: function(){ var t = playQueue.filter(function(x){ retur
       { id: 'ia-' + e.key + '-2', title: 'Orchestra Plays ' + e.name, creator: e.name, year: '1999', n: 4, cover: '', tr: [['Tribute Tune', 't.mp3', 200]] }];
      nsMap()[e.key] = { ts: Date.now(), fv: NS_FV, an: aliasSigFor(e.key), items: items }; return Promise.resolve(nsMap()[e.key]); }; },
    step: function(){ playQueueStep(1); }, q: function(){ return playQueue.map(function(t){ return (t.artist||t.artistName||'?') + ' | ' + t.name + (isLocalTrack(t)?'':' [IA]'); }); }, ctx: function(){ return radioCtx ? { ql: queueLabel, kind: radioCtx.kind, label: radioCtx.label, idx: queueIndex, len: playQueue.length } : null; }, saved: function(){ return radioSaved().map(function(r){ return [r.k, r.refs.length]; }); } };
+
+window.__r.ctl = function(){ var d = function(id){ var e = document.getElementById(id); return e ? getComputedStyle(e).display : 'missing'; };
+  return { cur: currentStation ? (currentStation.name + (isLocalTrack(currentStation) ? '' : ' [IA]')) : null, archive: isArchiveSong(currentStation), skipB: d('npSkipBackBtn'), skipF: d('npSkipFwdBtn'), prev: d('npPrevBtn'), next: d('npNextBtn'), prevDis: document.getElementById('npPrevBtn').disabled, nextDis: document.getElementById('npNextBtn').disabled, rate: audio.playbackRate }; };
+window.__r.ep = function(){ var e = { type: 'podcast', guid: 'ep-1', collectionId: 1, collectionName: 'Show', artistName: 'Host', name: 'Episode', favicon: '', releaseDate: '', duration: 600, episodeUrl: '/Music/01.mp3', isVideo: false }; playStation(e); openNowPlaying(e, false); };
+window.__r.isIa = function(){ return isArchiveSong(currentStation); };
+window.__r.showNp = function(){ openNowPlaying(currentStation, false); syncNpStepVisibility(); syncNpPodcastControls(); };
