@@ -242,6 +242,8 @@ final class CarLibrary {
     linkedHashMap.put("home:topartists", "Top Artists");
     linkedHashMap.put("home:madeforyou", "Made for You");
     linkedHashMap.put("home:mixes", "Daily Mixes");
+    // Build 772 (Mark): artist radio -- an artist and similar artists, from the library and archive.org.
+    linkedHashMap.put("home:radios", "Artist Radio");
     linkedHashMap.put("home:continue", "Continue Listening");
     linkedHashMap.put("home:recentsongs", "Recent Songs");
     linkedHashMap.put("home:latest", "Latest Podcasts");
@@ -277,6 +279,7 @@ final class CarLibrary {
           "home:continue",
           "tab:stations",
           "home:mixes",
+          "home:radios",
           "home:madeforyou",
           "home:zen"
         });
@@ -461,6 +464,11 @@ final class CarLibrary {
           i++;
           continue;
         }
+        // Build 772: Artist Radio shows only while the phone has sent some.
+        if ("home:radios".equals(strArr[i]) && !hasRadios()) {
+          i++;
+          continue;
+        }
         // Audiobooks shows only while the phone has its source on.
         if ("lib:audiobooks".equals(strArr[i]) && !audiobooksOn()) {
           i++;
@@ -568,13 +576,28 @@ final class CarLibrary {
           synchronized (this) {
             for (JSONObject mix : arrayOf(this.catalog, "mixes")) {
               String id = mix.optString("id");
-              if (id.startsWith(MIX_PREFIX)) {
+              if (id.startsWith(MIX_PREFIX) && !id.startsWith(RADIO_MIX_PREFIX)) {
                 arrayList.add(folder(id, mix.optString("title", "Mix"), mix.optString("sub", null), null, null));
               }
             }
           }
           if (arrayList.isEmpty()) {
             arrayList.add(message("Your mixes show up here once you've played some of your songs."));
+            return arrayList;
+          }
+          break;
+        // Build 772: artist radio (the phone's "Start Radio" and the artists played most).
+        case "home:radios":
+          synchronized (this) {
+            for (JSONObject mix : arrayOf(this.catalog, "mixes")) {
+              String id = mix.optString("id");
+              if (id.startsWith(RADIO_MIX_PREFIX)) {
+                arrayList.add(folder(id, mix.optString("title", "Radio"), mix.optString("sub", null), null, null));
+              }
+            }
+          }
+          if (arrayList.isEmpty()) {
+            arrayList.add(message("Start a radio from a song's menu in Amplify, or play more music, and it shows up here."));
             return arrayList;
           }
           break;
@@ -1703,6 +1726,15 @@ final class CarLibrary {
   static final String SHUFFLE_PREFIX = "shuffle:";
   /** Build 231: the day's lists, ids as on the phone ("mix:dm1".."mix:dm5", "mix:discover", "mix:again"). */
   static final String MIX_PREFIX = "mix:";
+  /** Build 772: artist radios are mixes whose id starts with this. */
+  static final String RADIO_MIX_PREFIX = "mix:radio:";
+
+  private synchronized boolean hasRadios() {
+    for (JSONObject mix : arrayOf(this.catalog, "mixes")) {
+      if (mix.optString("id").startsWith(RADIO_MIX_PREFIX)) return true;
+    }
+    return false;
+  }
   static final String RADIO_PREFIX = "artistradio:";
 
   /** An artist's songs only (no stations), for their Radio. */

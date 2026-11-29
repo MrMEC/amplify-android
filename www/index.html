@@ -9641,6 +9641,10 @@
                   <button type="button" class="np-menu-item" id="npPlaylistBtn" role="menuitem">
                     <i class="fa-solid fa-plus"></i><span>Add to Playlist</span>
                   </button>
+                  <!-- Build 772: an endless radio from this song's artist and similar artists. -->
+                  <button type="button" class="np-menu-item" id="npRadioBtn" role="menuitem" style="display:none;">
+                    <svg class="menu-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="fill" cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><span>Start Radio</span>
+                  </button>
                   <!-- A TV channel (or a pasted stream showing video): add it to My Channels, or take it off. -->
                   <button type="button" class="np-menu-item" id="npChannelLink" role="menuitem" style="display:none;"></button>
                   <!-- A channel's video on/off lives here instead of the pill above the controls. -->
@@ -11426,6 +11430,10 @@
   </button>
   <button type="button" class="np-menu-item" id="rowMenuAddPlaylist" role="menuitem">
     <i class="fa-solid fa-plus"></i><span>Add to Playlist</span>
+  </button>
+  <!-- Build 772: an endless radio from this song's artist and similar artists (library and archive.org). -->
+  <button type="button" class="np-menu-item" id="rowMenuRadio" role="menuitem" style="display:none;">
+    <svg class="menu-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="fill" cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><span>Start Radio</span>
   </button>
   <!-- Build 240: a library song's Info & Tags, from its row too. -->
   <!-- Build 742: an archive.org song: save just this song into the library. -->
@@ -18478,6 +18486,7 @@
     if(vidItem){ npCopyBtn.style.display = 'none'; npMoreLikeBtn.style.display = 'none'; }
     npDeleteBtn.style.display = vidItem ? 'none' : '';
     npPlaylistBtn.style.display = vidItem ? 'none' : '';
+    document.getElementById('npRadioBtn').style.display = (!vidItem && radioSeedable(st)) ? '' : 'none';   // build 772
     npTagsBtn.style.display = (local && !vidItem) ? '' : 'none';
     syncNpLiveRestart(st);
     syncNpTracksBtn(st);
@@ -41407,6 +41416,11 @@
     if(!st) return;
     openAddToPlaylistDialog(st);
   });
+  document.getElementById('npRadioBtn').addEventListener('click', function(){
+    closeNpMenu();
+    var st = npTarget();
+    if(st) startSimilarRadio(st);
+  });
   addToPlaylistCloseBtn.addEventListener('click', closeAddToPlaylistDialog);
   addToPlaylistOverlay.addEventListener('click', function(e){
     if(e.target === addToPlaylistOverlay) closeAddToPlaylistDialog();
@@ -48959,7 +48973,7 @@
   // you don't have it, from archive.org (the artist's Now Streaming albums, else an upload of that
   // song). A song found in neither is left out; with none, there's no section. Five show, the rest
   // behind Show more. Sits at the top of the page, where the bio used to be.
-  var POP_KEY = 'amplifyArtistPopular', POP_TTL_MS = 7 * 864e5, POP_MISS_MS = 2 * 864e5, POP_MAX = 10, POP_SHOWN = 5, POP_MAX_ARTISTS = 150;
+  var POP_KEY = 'amplifyArtistPopular2', POP_TTL_MS = 7 * 864e5, POP_MISS_MS = 2 * 864e5, POP_MAX = 10, POP_SHOWN = 5, POP_MAX_ARTISTS = 150;
   var popStore = null, popPending = {};
   function popMap(){ if(!popStore) popStore = lsGet(POP_KEY) || {}; return popStore; }
   function popSave(){
@@ -48974,6 +48988,21 @@
       .replace(/\s+-\s+.*$/, ' ').replace(/\bfeat\.?.*$/i, ' '));
   }
   var POP_LIVE_RE = /\b(live|demo|karaoke|instrumental|remix|acoustic|rehearsal)\b/i;
+  // Build 772 (Mark: Popular played tribute and bootleg versions, not the album ones). An album that
+  // is somebody else playing the songs, or a recording that isn't the studio release.
+  var POP_COVER_RE = /\b(tribute|orchestra|orchestral|philharmonic|symphon\w*|plays|performed by|covers?|karaoke|lullaby|lullabies|piano versions?|string quartet|made famous|in the style|workout|bootleg|soundboard|birthday show|radio show|interview|rehearsals?|outtakes?|demos?|archives?|unreleased|sessions?)\b/i;
+  // An album name for comparing: no edition words, brackets or year.
+  function popAlbKey(a){
+    return normTitle(String(a || '').replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\b(deluxe|expanded|remaster(?:ed)?|edition|version|anniversary|special|bonus|collector'?s?)\b/gi, ' ').replace(/\b(19|20)\d\d\b/g, ' '));
+  }
+  // The same album: equal, or one inside the other (at least five letters, so "Hits" isn't everything).
+  function popSameAlbum(a, b){
+    var x = popAlbKey(a), y = popAlbKey(b);
+    if(!x || !y) return false;
+    if(x === y) return true;
+    var sh = x.length <= y.length ? x : y, lg = x.length <= y.length ? y : x;
+    return sh.length >= 5 && lg.indexOf(sh) !== -1;
+  }
   // Each Now Streaming album's songs, kept with it: [title, file, seconds].
   function nsTrackList(list, id){
     var pre = 'ia:' + id + '/';
@@ -49020,9 +49049,17 @@
     (entry.tracks || []).forEach(function(t){
       var n = popNorm(t.name);
       if(!n) return;
-      var cur = lib[n];
-      if(!cur || (POP_LIVE_RE.test(cur.name + ' ' + (cur.album || '')) && !POP_LIVE_RE.test(t.name + ' ' + (t.album || '')))) lib[n] = t;
+      (lib[n] = lib[n] || []).push(t);
     });
+    // Build 772: of the songs you have with that title, the one on the album Deezer lists it under; else
+    // one that isn't a live, demo or compilation copy; else the first.
+    function libPick(n, alb){
+      var c = lib[n]; if(!c || !c.length) return null;
+      var hit = alb ? c.filter(function(t){ return popSameAlbum(t.album, alb) && !POP_LIVE_RE.test(t.name); })[0] : null;
+      if(hit) return hit;
+      var clean = c.filter(function(t){ return !POP_LIVE_RE.test(t.name + ' ' + (t.album || '')) && !POP_COVER_RE.test(t.album || ''); })[0];
+      return clean || c[0];
+    }
     var archiveOn = sourceOn('archive');
     var ns = archiveOn ? ((nsMap()[entry.key] || {}).items || []) : [];
     rec.top.forEach(function(t){
@@ -49030,19 +49067,21 @@
       var n = popNorm(t.t);
       if(!n || seen[n]) return;
       seen[n] = 1;
-      if(lib[n]){ out.push({ track: lib[n], ia: false }); return; }
+      var mine = libPick(n, t.alb);
+      if(mine){ out.push({ track: mine, ia: false }); return; }
       if(!archiveOn) return;
       for(var i = 0; i < ns.length; i++){
         var tr = ns[i].tr || [];
         for(var j = 0; j < tr.length; j++){
-          if(popNorm(tr[j][0]) === n && !POP_LIVE_RE.test(tr[j][0])){
+          // Build 772: only on the album the song is from (Deezer's), and never a tribute or a bootleg.
+          if(popNorm(tr[j][0]) === n && !POP_LIVE_RE.test(tr[j][0]) && !POP_COVER_RE.test(ns[i].title || '') && (!t.alb || popSameAlbum(ns[i].title, t.alb))){
             out.push({ track: popIaEp(entry, { id: ns[i].id, file: tr[j][1], title: tr[j][0], dur: tr[j][2], album: ns[i].title, cover: ns[i].cover }, t), ia: true });
             return;
           }
         }
       }
       var known = rec.ia && rec.ia[n];
-      if(known){ out.push({ track: popIaEp(entry, known, t), ia: true }); return; }
+      if(known && !POP_COVER_RE.test(known.album || '') && (!t.alb || !known.album || popSameAlbum(known.album, t.alb) || popAlbKey(known.album) === n)){ out.push({ track: popIaEp(entry, known, t), ia: true }); return; }
       if(known === undefined) ask.push(t);
     });
     return { list: out, ask: ask };
@@ -49059,8 +49098,11 @@
           if(k >= docs.length) return null;
           return extJson('https://archive.org/metadata/' + encodeURIComponent(docs[k].id), { 'Accept': 'application/json' }).then(function(meta){
             var list = meta && meta.files ? archivePlayables(meta, docs[k]) : [];
+            if(POP_COVER_RE.test(docs[k].title || '')) return tryDoc(k + 1);   // build 772: not a tribute or a bootleg
             var hit = list.filter(function(e){ return !e.isVideo && popNorm(e.name) === n && !POP_LIVE_RE.test(e.name); })[0]
               || (list.length === 1 && !list[0].isVideo && popNorm(docs[k].title).indexOf(n) !== -1 ? list[0] : null);
+            // The upload has to be the song's own release: its album, or a single named for it.
+            if(hit && t.alb && !popSameAlbum(docs[k].title, t.alb) && popAlbKey(docs[k].title) !== n && popAlbKey(docs[k].title).indexOf(n) === -1) hit = null;
             if(!hit) return tryDoc(k + 1);
             var pre = 'ia:' + docs[k].id + '/';
             return { id: docs[k].id, file: String(hit.guid).slice(pre.length), title: hit.name, dur: hit.duration || 0, album: docs[k].title, cover: nsUploadedCover(meta, docs[k].id) };
@@ -49147,6 +49189,218 @@
       })['catch'](function(){});
     });
   }
+
+  // ---------- Build 772 (Mark): artist radio from any song ----------
+  // "Start Radio" on a song (its More menu, and Now Playing's) plays an endless mix of that song's artist
+  // and similar artists (Deezer's related artists, else library artists sharing a genre), from your
+  // library and from archive.org (the albums the artist pages list under Now Streaming; they are looked
+  // up in the background and mixed in as they arrive). The radio is kept (the last eight) so the car's
+  // Listen > Artist Radio can play it: Android Auto reads the same list from the car menu.
+  var RADIO_SAVED_KEY = 'amplifyRadios', RADIO_SAVED_MAX = 8, RADIO_AHEAD = 14, RADIO_IA_ARTISTS = 4, RADIO_CAR_MAX = 100;
+  var radioRun = 0;
+  function radioSeedArtist(t){
+    if(!t) return null;
+    var name = String(t.artist || t.artistName || '').trim();
+    if(!name || /^(unknown|various)/i.test(name)) return null;
+    var key = artistMatchKey(name);
+    return findArtistEntry(key) || { key: key, name: name, tracks: [], stations: [] };
+  }
+  // A song that can seed a radio: a library song, or an archive.org song, with an artist.
+  function radioSeedable(t){
+    if(!t || isBlacklisted(t) || isLocalVideo(t)) return false;
+    if(!(isLocalTrack(t) || (isPodcastTrack(t) && archiveSongItem(t)))) return false;
+    return !!radioSeedArtist(t);
+  }
+  function radioLibSongs(e){ return (e.tracks || []).filter(function(t){ return isLocalTrack(t) && !isBlacklisted(t); }); }
+  // The artist's archive.org songs already looked up (Now Streaming): studio-looking ones, one per title,
+  // and none the library already has.
+  function radioIaSongs(e){
+    var have = {}; radioLibSongs(e).forEach(function(t){ have[popNorm(t.name)] = 1; });
+    var items = ((nsMap()[e.key] || {}).items) || [], out = [];
+    items.forEach(function(it){
+      if(POP_COVER_RE.test(it.title || '')) return;
+      (it.tr || []).forEach(function(tr){
+        var n = popNorm(tr[0]);
+        if(!n || have[n] || POP_LIVE_RE.test(tr[0])) return;
+        have[n] = 1;
+        var ep = popIaEp(e, { id: it.id, file: tr[1], title: tr[0], dur: tr[2], album: it.title, cover: it.cover }, { t: tr[0], cov: '', dur: tr[2] });
+        delete ep.popular; ep.artistName = e.name;
+        out.push(ep);
+      });
+    });
+    return out;
+  }
+  // The songs one artist brings to the radio: their library songs with archive.org ones sprinkled in.
+  function radioGroupFor(e, weight){
+    var lib = radioLibSongs(e), ia = shuffled(radioIaSongs(e));
+    var cap = lib.length ? Math.max(3, Math.round(lib.length * 0.6)) : ia.length;
+    return { key: e.key, name: e.name, w: weight, lib: lib, ia: ia, list: shuffled(lib.concat(ia.slice(0, cap))), used: {} };
+  }
+  // Related artist names: Deezer's (kept a month), waiting at most a couple of seconds for them.
+  function radioRelated(entry){
+    return Promise.race([fetchSimilarArtists(entry), new Promise(function(res){ setTimeout(function(){ res(null); }, 2500); })])
+      .then(function(names){ return names || (similarStore()[entry.key] || {}).names || []; }, function(){ return []; });
+  }
+  // Library artists sharing a genre tag with the seed, when Deezer names too few of the library's.
+  function radioGenreKin(entry, have){
+    var g = {};
+    (entry.tracks || []).forEach(function(t){ mfyGenreParts(t.genre).forEach(function(x){ g[x] = 1; }); });
+    if(!Object.keys(g).length) return [];
+    return shuffled(buildArtistIndex().filter(function(e){
+      return e.key !== entry.key && !have[e.key] && radioLibSongs(e).length >= 3 && e.tracks.some(function(t){ return mfyGenreParts(t.genre).some(function(x){ return g[x]; }); });
+    })).slice(0, 8);
+  }
+  // The next n songs: the seed artist about as often as three similar artists together, never the same
+  // artist twice running, nothing in `avoid` until every song has been used.
+  function radioCompose(ctx, n, avoid){
+    var out = [], lastKey = null, groups = ctx.groups, guard = 0;
+    function left(g){ return g.list.filter(function(t){ return !g.used[favKey(t)] && !avoid[favKey(t)]; }).length; }
+    while(out.length < n && guard++ < n * 8){
+      var live = groups.filter(function(g){ return left(g) > 0; });
+      if(!live.length){
+        // Everything has been played: the groups start over (the avoid list still keeps the last few out).
+        groups.forEach(function(g){ g.used = {}; g.list = shuffled(g.list); });
+        live = groups.filter(function(g){ return left(g) > 0; });
+        if(!live.length) break;
+      }
+      var pool = live.filter(function(g){ return g.key !== lastKey; });
+      if(!pool.length) pool = live;
+      var total = pool.reduce(function(a, g){ return a + g.w; }, 0), r = Math.random() * total, pick = pool[0];
+      for(var i = 0; i < pool.length; i++){ r -= pool[i].w; if(r <= 0){ pick = pool[i]; break; } }
+      var t = pick.list.filter(function(x){ return !pick.used[favKey(x)] && !avoid[favKey(x)]; })[0];
+      if(!t) continue;
+      pick.used[favKey(t)] = 1; avoid[favKey(t)] = 1;
+      out.push(t); lastKey = pick.key;
+    }
+    return out;
+  }
+  function radioBuildGroups(entry, names){
+    var groups = [radioGroupFor(entry, 3)], have = {}; have[entry.key] = 1;
+    var idx = {}; buildArtistIndex().forEach(function(e){ idx[e.key] = e; });
+    var sims = [];
+    (names || []).forEach(function(nm){
+      var k = artistMatchKey(nm);
+      if(have[k]) return;
+      have[k] = 1;
+      sims.push(idx[k] || { key: k, name: nm, tracks: [], stations: [] });
+    });
+    var inLib = sims.filter(function(e){ return radioLibSongs(e).length >= 2; }).slice(0, 14);
+    if(inLib.length < 4) radioGenreKin(entry, have).forEach(function(e){ if(inLib.length < 8){ have[e.key] = 1; inLib.push(e); } });
+    inLib.forEach(function(e, i){ groups.push(radioGroupFor(e, i < 3 ? 2 : 1)); });
+    // Related artists you have nothing by still count when archive.org has them (looked up in the background).
+    var ghosts = sims.filter(function(e){ return radioLibSongs(e).length < 2; }).slice(0, RADIO_IA_ARTISTS);
+    return { groups: groups, ghosts: ghosts };
+  }
+  // ----- keeping a radio for the car -----
+  function radioRefOf(t){
+    if(isLocalTrack(t)) return { k: favKey(t) };
+    var a = archiveSongItem(t);
+    if(!a) return null;
+    return { a: 1, id: a.id, file: a.only, title: t.name || '', dur: t.duration || 0, album: t.collectionName || '', artist: t.artistName || '', cover: t.favicon || '' };
+  }
+  function radioTrackOf(ref, byKey){
+    if(!ref) return null;
+    if(ref.k) return byKey[ref.k] || null;
+    var ep = popIaEp({ name: ref.artist || '' }, { id: ref.id, file: ref.file, title: ref.title, dur: ref.dur, album: ref.album, cover: ref.cover }, { t: ref.title, cov: ref.cover || '', dur: ref.dur });
+    delete ep.popular;
+    return ep;
+  }
+  function radioSaved(){ var v = lsGet(RADIO_SAVED_KEY); return Array.isArray(v) ? v : []; }
+  function radioSave(entry, tracks){
+    var refs = tracks.slice(0, RADIO_CAR_MAX).map(radioRefOf).filter(Boolean);
+    if(refs.length < 5) return;
+    var all = radioSaved().filter(function(r){ return r.k !== entry.key; });
+    all.unshift({ k: entry.key, name: entry.name, at: Date.now(), refs: refs });
+    lsPut(RADIO_SAVED_KEY, all.slice(0, RADIO_SAVED_MAX));
+    try{ if(window.AmplifyScheduleCarMenu) window.AmplifyScheduleCarMenu(); }catch(e){}
+  }
+  function radioLibByKey(){ var m = {}; libraryTracks.forEach(function(t){ m[favKey(t)] = t; }); return m; }
+  // A radio's songs as they can play now (library songs that have left the library drop out).
+  function radioRestore(r){
+    var by = radioLibByKey();
+    return (r.refs || []).map(function(x){ return radioTrackOf(x, by); }).filter(function(t){ return t && !isBlacklisted(t); });
+  }
+  // Radios for the car even before one was started on the phone: the three artists played most, made
+  // from what is already kept (library, cached related artists and archive.org albums; no lookups).
+  function radioQuickFor(entry){
+    var names = ((similarStore()[entry.key] || {}).names) || [];
+    var built = radioBuildGroups(entry, names), ctx = { groups: built.groups }, avoid = {};
+    built.ghosts.forEach(function(g){ if(((nsMap()[g.key] || {}).items || []).length) ctx.groups.push(radioGroupFor(g, 1)); });
+    var list = radioCompose(ctx, 60, avoid);
+    return list.length >= 12 ? list : [];
+  }
+  // ----- playing it -----
+  function startSimilarRadio(seed){
+    var entry = radioSeedArtist(seed);
+    if(!entry){ setStatus('This song has no artist to start a radio from.', true); return; }
+    var run = ++radioRun, label = 'Radio · ' + entry.name;
+    setStatus('Starting ' + entry.name + ' radio…');
+    radioRelated(entry).then(function(names){
+      if(run !== radioRun) return;
+      var built = radioBuildGroups(entry, names);
+      var ctx = { key: entry.key, label: label, kind: 'similar', entry: entry, groups: built.groups, name: entry.name };
+      var avoid = {}; avoid[favKey(seed)] = 1;
+      // The seed itself is marked used wherever it sits, so it plays first and not again soon.
+      ctx.groups.forEach(function(g){ g.used[favKey(seed)] = 1; });
+      var rest = radioCompose(ctx, RADIO_AHEAD * 2, avoid);
+      var order = [seed].concat(rest);
+      setQueue(order, seed, label);
+      radioCtx = ctx;
+      playStation(seed);
+      onQueueContextChanged();
+      radioSave(entry, order);
+      // archive.org: the seed's albums and those of related artists, one after another, mixed in as found.
+      if(!sourceOn('archive')) return;
+      var todo = [entry].concat(built.ghosts).concat(built.groups.slice(1, 4).map(function(g){ return g.entry || { key: g.key, name: g.name, tracks: [], stations: [] }; }));
+      var seen = {}, queue = todo.filter(function(e){ if(seen[e.key]) return false; seen[e.key] = 1; return true; }).slice(0, RADIO_IA_ARTISTS + 1);
+      function next(){
+        if(run !== radioRun || !queue.length) return Promise.resolve();
+        var e = queue.shift();
+        return loadArtistStreaming(e).then(function(){ if(run === radioRun) radioAddArchive(ctx, e); }, function(){}).then(next);
+      }
+      next();
+    });
+  }
+  // Archive songs for an artist have arrived: they join that artist's group (a new group for a related
+  // artist the library has nothing by) and a few are slipped into the songs still to come.
+  function radioAddArchive(ctx, e){
+    if(!radioCtx || radioCtx !== ctx) return;
+    var ia = radioIaSongs(e);
+    if(!ia.length) return;
+    var g = ctx.groups.filter(function(x){ return x.key === e.key; })[0];
+    if(!g){ g = radioGroupFor(e, e.key === ctx.key ? 3 : 1); ctx.groups.push(g); }
+    else {
+      var have = {}; g.list.forEach(function(t){ have[favKey(t)] = 1; });
+      var cap = g.lib.length ? Math.max(3, Math.round(g.lib.length * 0.6)) : ia.length;
+      ia = shuffled(ia).filter(function(t){ return !have[favKey(t)]; }).slice(0, cap);
+      g.ia = (g.ia || []).concat(ia); g.list = g.list.concat(ia);
+    }
+    var inQueue = {}; playQueue.forEach(function(t){ inQueue[favKey(t)] = 1; });
+    var fresh = shuffled(g.list.filter(function(t){ return !isLocalTrack(t) && !inQueue[favKey(t)]; })).slice(0, 4);
+    fresh.forEach(function(t){
+      var lo = Math.min(playQueue.length, queueIndex + 3), hi = Math.min(playQueue.length, queueIndex + 3 + RADIO_AHEAD);
+      var at = lo + Math.floor(Math.random() * Math.max(1, hi - lo + 1));
+      playQueue.splice(at, 0, t);
+      g.used[favKey(t)] = 1;
+    });
+    if(fresh.length){ updateStepButtons(); if(queuePanelOpen) renderQueuePanel(); radioSave(ctx.entry, playQueue.slice(Math.max(0, queueIndex))); }
+  }
+  function topUpSimilarRadio(){
+    var ctx = radioCtx;
+    if(!ctx || ctx.kind !== 'similar' || queueLabel !== ctx.label || !playQueue.length) return;
+    if(queueIndex < playQueue.length - RADIO_AHEAD) return;
+    // Songs heard in the last forty stay out of the next batch; with a small pool that is everything,
+    // so the window shrinks until something is left (just the last few songs at the least).
+    var more = [];
+    [40, 12, 4, 1].some(function(w){
+      var avoid = {};
+      playQueue.slice(-w).forEach(function(t){ avoid[favKey(t)] = 1; });
+      more = radioCompose(ctx, 20, avoid);
+      return more.length > 0;
+    });
+    if(more.length) playQueue = playQueue.concat(more);
+  }
+  window.__amplifyStartRadio = startSimilarRadio;
 
   // ---------- Build 761 (Mark): the bio, at the end of the page under "Bio", above Genres ----------
   function paintArtistBioSec(entry){
@@ -51051,6 +51305,7 @@
   // Never runs out: nearing the end, another shuffle of the artist's songs (as they are in the
   // library now) is added, with the last few played moved to the back of it.
   function topUpArtistRadio(){
+    if(radioCtx && radioCtx.kind === 'similar'){ topUpSimilarRadio(); return; }   // build 772
     if(!radioCtx || queueLabel !== radioCtx.label || !playQueue.length) return;
     // Kept a dozen songs ahead, so the queue the phone hands the player (and the car) is long
     // enough to carry on with by itself while the app is asleep (build 151).
@@ -52100,6 +52355,7 @@
     rowMenuOnAddChannel = (opts && opts.onAddChannel) || null;
     rowMenuAddChannel.style.display = rowMenuOnAddChannel ? '' : 'none';
     rowMenuRemoveLabel.textContent = (opts && opts.removeLabel) || 'Remove';
+    rowMenuRadio.style.display = tracks.length === 1 && radioSeedable(tracks[0]) ? '' : 'none';   // build 772
     rowMenuTags.style.display = tracks.length === 1 && isLocalTrack(tracks[0]) ? '' : 'none';
     rowMenuIaDl.style.display = tracks.length === 1 && archiveSongItem(tracks[0]) && archiveDlPlugin() ? '' : 'none';
     rowMenuThumb.style.display = tracks.length === 1 && tracks[0] && tracks[0].videoKind === 'music' && tracks[0].uri && thumbPlugin() ? '' : 'none';
@@ -52174,6 +52430,12 @@
     e.stopPropagation();
     var t = rowMenuTracks; closeRowMenu();
     if(t) queueAddToEnd(t);
+  });
+  var rowMenuRadio = document.getElementById('rowMenuRadio');
+  rowMenuRadio.addEventListener('click', function(e){
+    e.stopPropagation();
+    var t = rowMenuTracks && rowMenuTracks[0]; closeRowMenu();
+    if(t) startSimilarRadio(t);
   });
   var rowMenuIaDl = document.getElementById('rowMenuIaDl');
   // The download item for one archive.org song: its item plus the one file.
@@ -60034,7 +60296,7 @@
   // the album, so the cover comes from an online lookup by artist and song name (never from
   // the library itself, which would only hand back the file's own picture).
   function inArtistRadio(t){
-    return !!(t && radioCtx && radioCtx.kind !== 'playlist' && isLocalTrack(t) && currentStation && favKey(t) === favKey(currentStation) && queueLabel === radioCtx.label);
+    return !!(t && radioCtx && radioCtx.kind !== 'playlist' && radioCtx.kind !== 'similar' && isLocalTrack(t) && currentStation && favKey(t) === favKey(currentStation) && queueLabel === radioCtx.label);
   }
   function radioSongItem(t){
     var artist = t.artist || String(radioCtx && radioCtx.label || '').replace(/ Radio$/, '');
@@ -62003,6 +62265,33 @@
             });
           }
         }catch(e){ mixes = []; }
+        // Build 772 (Mark): artist radio in the car, under Listen > Artist Radio (ids "mix:radio:<artist>"):
+        // the radios started on the phone, then radios for the artists played most, so the car has some
+        // before one has been started. Songs from your library and from archive.org.
+        try{
+          var radioSeen = {};
+          function carRadioList(id, title, tracks){
+            var items = compact(tracks.map(function(t){ return isLocalTrack(t) ? carSong(t) : carEpisode(t, prog); }));
+            if(items.length < 5) return;
+            lists[id] = items;
+            mixes.push({ id: id, title: title + ' & Similar', sub: 'Songs from your library and archive.org' });
+          }
+          function radioId(k){ return 'mix:radio:' + String(k).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 40); }
+          radioSaved().forEach(function(r){
+            var id = radioId(r.k);
+            if(radioSeen[id]) return;
+            radioSeen[id] = 1;
+            carRadioList(id, r.name, radioRestore(r));
+          });
+          if(radioSaved().length < 4){
+            dailyTopArtists().slice(0, 3).forEach(function(e){
+              var id = radioId(e.key);
+              if(radioSeen[id]) return;
+              radioSeen[id] = 1;
+              carRadioList(id, e.name, radioQuickFor(e));
+            });
+          }
+        }catch(e){}
         stationPlaylists.forEach(function(pl){
           lists['pl:' + pl.id] = compact((pl.stations || []).map(function(it){
             if(isPodcastTrack(it)) return carEpisode(it, prog);
