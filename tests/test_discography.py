@@ -135,6 +135,24 @@ async def main():
         await pg.screenshot(path=f'{shots}/disco-checked.png')
         await pg.evaluate("document.querySelector('.artist-albums-label .albums-inlib input').click()"); await pg.wait_for_timeout(800)
         check(await pg.evaluate('__d.cb()') is False, 'unchecked after a tap')
+        # Popular (above Albums) has its own "Show more" row with the same classes: it must survive and Albums must stay below it
+        await pg.evaluate("(function(){ var d=document.createElement('div'); d.className='artist-albums-more artist-popular-more'; d.id='fakePopMore'; d.textContent='pop'; var g=document.getElementById('stationsGrid'); g.insertBefore(d, document.querySelector('.artist-albums-label')); })()")
+        order0 = await pg.evaluate("Array.prototype.map.call(document.querySelectorAll('#stationsGrid > .grid-section-label, #stationsGrid > #fakePopMore'), function(e){ return e.id || e.textContent.replace(/\\d+In Library|In Library/,'').replace(/\\d+$/,'').trim(); })")
+        # the heading must not move on screen when the box is toggled (either way)
+        async def headTop(): return await pg.evaluate("Math.round(document.querySelector('.artist-albums-label').getBoundingClientRect().top)")
+        await pg.evaluate("document.querySelector('.artist-albums-label .albums-inlib input').click()"); await pg.wait_for_timeout(500)
+        await pg.evaluate("window.scrollBy(0, document.querySelector('.artist-albums-label').getBoundingClientRect().top - 220)"); await pg.wait_for_timeout(400)
+        for i in range(3):
+            h0 = await headTop()
+            await pg.evaluate("document.querySelector('.artist-albums-label .albums-inlib input').click()"); await pg.wait_for_timeout(700)
+            h1 = await headTop()
+            check(abs(h1 - h0) <= 1, 'heading did not move when toggling (%s -> %s)' % (h0, h1))
+        order1 = await pg.evaluate("Array.prototype.map.call(document.querySelectorAll('#stationsGrid > .grid-section-label, #stationsGrid > #fakePopMore'), function(e){ return e.id || e.textContent.replace(/\\d+In Library|In Library/,'').replace(/\\d+$/,'').trim(); })")
+        print('order', order0, order1)
+        check(order0 == order1 and await pg.evaluate("!!document.getElementById('fakePopMore')"), 'Albums stays in place below Popular; its Show more row is untouched')
+        if await pg.evaluate('__d.cb()') is True:
+            await pg.evaluate("document.querySelector('.artist-albums-label .albums-inlib input').click()"); await pg.wait_for_timeout(700)
+
         t = await pg.evaluate('__d.tiles()'); print('tiles', t)
         names = [x[0] for x in t]
         check(await pg.evaluate('__d.label()') is not None, 'Albums section present: %s' % await pg.evaluate('__d.label()'))

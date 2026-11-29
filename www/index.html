@@ -48166,14 +48166,14 @@
     // because a deep catalogue has to be collapsible and a height can only be animated on
     // an element that owns the rows.
     var albumBox = document.createElement('div');
-    albumBox.className = 'artist-albums';
+    albumBox.className = 'artist-albums artist-albums-lib';
     rows.forEach(function(r){ albumBox.appendChild(discoAlbumTile(r, entry, key)); });
     stationsGrid.appendChild(albumBox);
     nodes.push(albumBox);
     var moreRow = null, moreBtn = null;
     if(rows.length > ARTIST_ALBUM_LIMIT){
       moreRow = document.createElement('div');
-      moreRow.className = 'artist-albums-more';
+      moreRow.className = 'artist-albums-more artist-albums-lib-more';
       moreBtn = document.createElement('button');
       moreBtn.type = 'button';
       moreRow.appendChild(moreBtn);
@@ -48187,15 +48187,32 @@
   // The same section painted again once Deezer's list has arrived.
   function refreshArtistAlbums(entry){
     var label = stationsGrid.querySelector('.artist-albums-label');
-    var box = stationsGrid.querySelector('.artist-albums');
-    var more = stationsGrid.querySelector('.artist-albums-more');
+    // Build 778: its own classes. Popular and Now Streaming rows share artist-albums / artist-albums-more, and
+    // Popular sits above Albums, so a plain lookup found Popular's "Show more" and moved Albums under it.
+    var box = stationsGrid.querySelector('.artist-albums-lib');
+    var more = stationsGrid.querySelector('.artist-albums-lib-more');
     if(!label || !box){ if(activeArtistKey === entry.key && !activeAlbumKey) renderArtistPage(entry.key); return; }
     var anchor = (more || box).nextSibling;
     var keepOpen = !!(more && box.style.maxHeight === 'none');
+    // Build 778 (Mark): the heading stays exactly where it is on screen. Taking the section out and putting
+    // it back changes the page's height, which moved the scroll position and with it the whole section.
+    var topBefore = label.getBoundingClientRect().top;
+    var scroller = (function(){
+      for(var n = label.parentNode; n && n !== document.body && n !== document.documentElement; n = n.parentNode){
+        var oy = getComputedStyle(n).overflowY;
+        if((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+      }
+      return document.scrollingElement || document.documentElement;
+    })();
     label.remove(); box.remove(); if(more) more.remove();
     renderArtistAlbumsSection(entry, entry.key, anchor);
+    var nl = stationsGrid.querySelector('.artist-albums-label');
+    if(nl){
+      var drift = nl.getBoundingClientRect().top - topBefore;
+      if(Math.abs(drift) > 0.5) scroller.scrollTop += drift;
+    }
     if(keepOpen){
-      var nb = stationsGrid.querySelector('.artist-albums'), nm = stationsGrid.querySelector('.artist-albums-more button');
+      var nb = stationsGrid.querySelector('.artist-albums-lib'), nm = stationsGrid.querySelector('.artist-albums-lib-more button');
       if(nb && nm) nm.click();
     }
   }
