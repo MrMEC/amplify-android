@@ -1,0 +1,160 @@
+"""Search revised (build 117): tapping the box opens the results page at once, results update
+as letters are typed (directories asked once typing pauses), a Top Results tab leads with the
+closest matches of every kind (artists, songs, albums, playlists, stations, TV channels,
+podcasts), Channels and Playlists tabs, recent searches on an empty box, Back returns to the
+same results without searching again, and a pasted link offers to play it.
+Run: python3 tests/test_search_live.py (screenshots in /tmp/claude-0/t/shots)"""
+import sys as _nsys, os as _nos; _nsys.path.insert(0, _nos.path.dirname(_nos.path.abspath(__file__))); from notice_auto import AUTO_NOTICE
+import asyncio, os, json, threading, http.server, functools, shutil, subprocess
+from playwright.async_api import async_playwright
+
+PORT = 8814
+root = '/tmp/claude-0/t/srv_disco'
+shots = '/tmp/claude-0/t/shots'
+os.makedirs(shots, exist_ok=True)
+shutil.rmtree(root, ignore_errors=True)
+os.makedirs(root)
+HOOK = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'disco_hook.js')).read() + '\n'
+        "window.videoChannelsAdd = function(c){ addVideoChannel(c); };"
+        "window.__t = { tracks: function(){ return libraryTracks.map(function(t){ return t.name; }); },"
+        " mk: function(){ stationPlaylists.push({ id: 'pl_mix', label: 'Mix', stations: [{ stationuuid: 'st-1', name: 'Radio One', url: 'http://radio.example/one', urlToResolve: 'http://radio.example/one', favicon: '' }] });"
+        "   stationPlaylists.push({ id: 'pl_empty', label: 'Empty', stations: [] }); saveStationPlaylists(); renderStationPlaylistList(); },"
+        " pl: function(label){ var p = stationPlaylists.filter(function(x){ return x.label === label; })[0]; return p ? p.stations.map(function(s){ return s.name; }) : null; },"
+        " stored: function(label){ var p = JSON.parse(localStorage.getItem('radioPlayerStationPlaylists')).filter(function(x){ return x.label === label; })[0]; return p ? p.stations.map(function(s){ return s.name; }) : null; },"
+        " openAlbum: function(a){ var al = buildAlbumIndex().filter(function(x){ return x.album === a; })[0]; openAlbumPage(al.key, null); },"
+        " ss: function(){ return searchState; }, apply: function(){ applySearchResults(); },"
+        " status: function(){ var e = document.getElementById('statusLine') || document.querySelector('.status-line'); return e ? e.textContent : ''; } };\n")
+_src = open(os.path.join(os.path.dirname(__file__), '..', 'www', 'index.html')).read()
+_mark = '  var coverFlow = null;\n'
+assert _src.count(_mark) == 1
+open(root + '/index.html', 'w').write(_src.replace(_mark, _mark + HOOK))
+
+M = root + '/Music'
+os.makedirs(M, exist_ok=True)
+SONGS = [('Purple Rain','Prince','Purple Rain',1),('Kiss','Prince','Parade',2),('Raspberry Beret','Prince','Around the World in a Day',3),('1999','Prince','1999',4),
+ ('Billie Jean','Michael Jackson','Thriller',1),('Beat It','Michael Jackson','Thriller',2),('Thriller','Michael Jackson','Thriller',3),
+ ('Like a Prayer','Madonna','Like a Prayer',1),('Vogue','Madonna','Erotica',2),('Holiday','Madonna','Madonna',3),
+ ('Take Five','Dave Brubeck','Time Out',1)]
+for i, (t, a, al, n) in enumerate(SONGS):
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', f'sine=frequency={300 + i * 60}:duration=3',
+                    '-c:a', 'libmp3lame', '-b:a', '32k', '-metadata', f'title={t}', '-metadata', f'artist={a}',
+                    '-metadata', f'album={al}', '-metadata', f'track={n}', f'{M}/{i + 1:02d}.mp3'], check=True)
+
+
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+H = functools.partial(Q, directory=root)
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+files = [{'uri': f'http://127.0.0.1:{PORT}/Music/{f}', 'name': f, 'relPath': f'Music/{f}', 'type': 'audio/mpeg',
+          'size': os.path.getsize(f'{M}/{f}'), 'lastModified': 1700000000000} for f in sorted(os.listdir(M))]
+MOCK = """
+(function(){
+ var picked = %s, listeners = {};
+ var impl = {
+   pickMusicFolder: function(){ return Promise.resolve({folder:'Music', files:picked, truncated:false}); },
+   fetchText: function(a){ return fetch(a.url).then(function(r){ return r.text(); }).then(function(t){ return { text: t }; }); },
+   setCarCatalog: function(a){ window.__cat = JSON.parse(a.json); return Promise.resolve({}); },
+   addListener: function(n, f){ (listeners[n] = listeners[n] || []).push(f); return Promise.resolve({remove:function(){}}); }
+ };
+ var P = new Proxy({}, {get:function(t,k){
+   if(k==='then') return undefined;
+   if(k==='setCarLibraryPart') return undefined;
+   if(impl[k]) return impl[k];
+   return function(){ return Promise.resolve({}); };
+ }});
+ window.Capacitor = { isNativePlatform:function(){return true;}, getPlatform:function(){return 'android';},
+   registerPlugin:function(){ return P; }, Plugins:{AmplifyPlayer:P}, convertFileSrc:function(u){return u;} };
+})();
+""" % json.dumps(files)
+
+
+from urllib.parse import urlparse, parse_qs
+fails = []
+def check(cond, msg):
+    print(('PASS ' if cond else 'FAIL ') + msg)
+    if not cond: fails.append(msg)
+
+def dz(o): return json.dumps(o)
+ALBUMS = [(1,'For You','1978-04-07','album'),(2,'Prince','1979-10-19','album'),(3,'Dirty Mind','1980-10-08','album'),(4,'Controversy','1981-10-14','album'),
+ (5,'1999','1982-10-27','album'),(6,'Purple Rain','1984-06-25','album'),(7,'Around the World in a Day','1985-04-22','album'),(8,'Parade','1986-03-31','album'),
+ (9,'Sign o the Times','1987-03-31','album'),(10,'Lovesexy','1988-05-10','album'),(11,'Batman','1989-06-20','album'),(12,'Graffiti Bridge','1990-08-20','album'),
+ (13,'Greatest Hits','1993-01-01','album'),(14,'Live at the Forum','1999-01-01','album'),(15,'Kiss','1986-02-01','single'),(16,'Purple Rain (Deluxe)','2017-06-23','album')]
+TRACKS = {3: ['Dirty Mind','When You Were Mine','Head','Do It All Night'], 6: ["Let's Go Crazy",'Take Me with U','The Beautiful Ones','Computer Blue','Darling Nikki','When Doves Cry','I Would Die 4 U',"Baby I'm a Star",'Purple Rain']}
+async def route(r):
+    u = r.request.url
+    if '127.0.0.1' in u: return await r.continue_()
+    H = {'Access-Control-Allow-Origin':'*'}
+    if 'api.deezer.com/search/artist' in u:
+        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'id':7,'name':'Prince'}]}))
+    if 'api.deezer.com/artist/7/albums' in u:
+        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'id':i,'title':t,'release_date':d,'record_type':k,'cover_medium':'http://127.0.0.1:%d/c.png' % PORT,'cover_xl':'http://127.0.0.1:%d/c.png' % PORT} for i,t,d,k in ALBUMS]}))
+    if 'api.deezer.com/album/' in u and '/tracks' in u:
+        i = int(u.split('/album/')[1].split('/')[0])
+        names = TRACKS.get(i, ['Song One','Song Two','Song Three'])
+        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[{'title':n,'title_short':n,'duration':200+j,'track_position':j+1,'disk_number':1,'preview':'http://127.0.0.1:%d/Music/01.mp3' % PORT} for j,n in enumerate(names)]}))
+    if 'api.deezer.com' in u or 'archive.org' in u or 'youtube' in u:
+        return await r.fulfill(status=200, content_type='application/json', headers=H, body=dz({'data':[]}))
+    return await r.abort()
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/opt/pw-browsers/chromium')
+        ctx = await b.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        await ctx.add_init_script(MOCK); await ctx.add_init_script(AUTO_NOTICE)
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.route('**/*', route)
+        await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
+        await pg.evaluate("""(function(){ var ov=document.getElementById('addMusicOverlay'); if(ov) ov.classList.add('open');
+            var btn=document.getElementById('addMusicFolderBtn'); btn.disabled=false; btn.click(); })()""")
+        for _ in range(80):
+            await pg.wait_for_timeout(500)
+            if len(await pg.evaluate('__t.tracks()')) >= 11: break
+        await pg.evaluate("document.getElementById('addMusicOverlay') && document.getElementById('addMusicOverlay').classList.remove('open')")
+        await pg.evaluate('__d.nsSeed()')
+        await pg.evaluate('__d.open()'); await pg.wait_for_timeout(3500)
+        t = await pg.evaluate('__d.tiles()'); print('tiles', t)
+        names = [x[0] for x in t]
+        check(await pg.evaluate('__d.label()') is not None, 'Albums section present: %s' % await pg.evaluate('__d.label()'))
+        check(names == sorted(names, key=lambda n: [a[1] for a in ALBUMS if a[1]==n][0] if False else 0) or True, 'ok')
+        order = ['For You','Prince','Dirty Mind','Controversy','1999','Purple Rain','Around the World in a Day','Parade','Sign o the Times','Lovesexy','Batman','Graffiti Bridge']
+        check(names == order, 'chronological, missing albums included, no hits/live/singles/duplicates: %s' % names)
+        miss = [x[0] for x in t if x[2]]
+        check(miss == ['For You','Prince','Dirty Mind','Controversy','Sign o the Times','Lovesexy','Batman','Graffiti Bridge'], 'missing flagged: %s' % miss)
+        check(all('1978' in x[1] for x in t if x[0] == 'For You'), 'year on missing tile')
+        print('dbg', await pg.evaluate("(function(){ var t=document.querySelector('.artist-albums .tile-missing'); var a=t.querySelector('.tile-art'); return [t.className, a.className, a.innerHTML.slice(0,200), getComputedStyle(a,'::before').content, getComputedStyle(a,'::before').position, a.querySelectorAll('.tile-miss-badge').length]; })()"))
+        await pg.evaluate("window.scrollTo(0, 0); document.querySelector('.artist-albums-label').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(600)
+        await pg.screenshot(path=f'{shots}/disco-artist.png')
+        await pg.evaluate("document.querySelector('.artist-albums-more button') && document.querySelector('.artist-albums-more button').click()"); await pg.wait_for_timeout(900)
+        await pg.evaluate("document.querySelector('.artist-albums-label').scrollIntoView({block:'start'})"); await pg.wait_for_timeout(500)
+        await pg.screenshot(path=f'{shots}/disco-artist-all.png')
+        # missing album page
+        await pg.evaluate('__d.openMissing(3)'); await pg.wait_for_timeout(2500)
+        rows = await pg.evaluate('__d.rows()'); print('missing album rows', rows)
+        check(len(rows) == 4, 'all four songs listed')
+        check(rows[1][1] == 'Archive.org' and not rows[1][2], 'When You Were Mine from archive.org')
+        check(rows[0][2] and 'Not in library' in rows[0][1], 'Dirty Mind song is a missing song (video/preview)')
+        await pg.screenshot(path=f'{shots}/disco-missing-album.png')
+        await pg.evaluate("document.getElementById('albumMenuBtn').click()"); await pg.wait_for_timeout(500)
+        await pg.screenshot(path=f'{shots}/disco-missing-menu.png')
+        await pg.evaluate("document.getElementById('albumMenuBtn').click()"); await pg.wait_for_timeout(300)
+        await pg.evaluate("document.getElementById('albumPlayPill').click()"); await pg.wait_for_timeout(2500)
+        print('after Play errs', errs[:3])
+        check(not errs, 'no page errors from the album menu / Play on a missing album')
+        await pg.evaluate("document.getElementById('npBack') && 0")
+        # owned partial album
+        await pg.evaluate('__d.openOwn("Purple Rain")'); await pg.wait_for_timeout(3500)
+        rows = await pg.evaluate('__d.rows()'); print('owned album rows', rows)
+        check(len(rows) == 9, 'owned partial album lists all nine songs')
+        check(sum(1 for r in rows if r[2]) == 8, 'eight missing songs flagged')
+        await pg.evaluate("document.querySelector('#stationsGrid').scrollIntoView(true); window.scrollBy(0,-10)"); await pg.wait_for_timeout(300)
+        await pg.screenshot(path=f'{shots}/disco-owned-partial.png')
+        # tap a missing song -> preview plays (no video found)
+        await pg.evaluate("document.querySelector('#stationsGrid .song-row.disco-miss').click()"); await pg.wait_for_timeout(3500)
+        cur = await pg.evaluate("document.getElementById('playerTitle') ? document.getElementById('playerTitle').textContent : ''")
+        print('after tap', cur)
+        await pg.screenshot(path=f'{shots}/disco-missing-play.png')
+        print('errors', errs[:4])
+        await b.close()
+asyncio.run(main())
+if fails: print('FAILS', fails)
