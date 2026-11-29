@@ -759,6 +759,10 @@ final class CarLibrary {
       List<JSONObject> list3 = this.adhoc.get(str);
       return list3 != null ? list3 : Collections.emptyList();
     }
+    // Build 773: a radio started from a song in the car.
+    if (str.startsWith(SONG_RADIO_PREFIX)) {
+      return radioListItems(str);
+    }
     synchronized (this) {
       if ("lib:songs".equals(str)) {
         ArrayList arrayList = new ArrayList();
@@ -3103,6 +3107,565 @@ final class CarLibrary {
     } catch (Exception unused) {
     }
     return jSONObject2;
+  }
+
+  // ---------- Build 773 (Mark): a radio started from the song playing in the car ----------
+  // The car's Radio button (PlaybackService) builds an endless mix of the playing song's artist and similar
+  // artists, from the library and from archive.org, without the phone's app: related artists from the phone's
+  // saved list (catalog "similar") or Deezer, the library from the car library snapshot, and archive.org
+  // songs from the artist's Now Streaming albums (CarStreaming). The first songs are library songs, so
+  // the radio starts at once; archive.org songs are looked up afterwards and slipped in (radioLoadArchive).
+  static final String SONG_RADIO_PREFIX = "radio:";
+  private static final String EXTRA_RADIO_ARTIST = "amplify.radioArtist";
+  private static final int RADIO_BATCH = 24;
+  private static final java.util.regex.Pattern RADIO_COVER =
+      java.util.regex.Pattern.compile(
+          "\\b(tribute|orchestra|orchestral|philharmonic|symphon\\w*|plays|performed by|covers?|karaoke|lullab\\w*|piano versions?|string quartet|made famous|in the style|workout|bootleg|soundboard|birthday show|radio show|interview|rehearsals?|outtakes?|demos?|archives?|unreleased|sessions?)\\b",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+  private static final java.util.regex.Pattern RADIO_LIVE =
+      java.util.regex.Pattern.compile(
+          "\\b(live|demo|karaoke|instrumental|remix|acoustic|rehearsal)\\b",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+  private static final long RADIO_SIMILAR_TTL_MS = 30L * 24 * 60 * 60 * 1000;
+
+  interface RadioSink {
+    void items(List<MediaItem> items);
+  }
+
+  private static final class RadioGroup {
+    final String name;
+    final int w;
+    final JSONObject artist; // the library artist, or null (a related artist the library has nothing by)
+    final List<JSONObject> list = new ArrayList<>();
+    final Set<String> used = new HashSet<>();
+    int libCount = 0;
+    boolean iaDone = false;
+
+    RadioGroup(String name, int w, JSONObject artist) {
+      this.name = name;
+      this.w = w;
+      this.artist = artist;
+    }
+  }
+
+  private static final class RadioState {
+    final String name;
+    final List<RadioGroup> groups = new ArrayList<>();
+    boolean relatedDone = false;
+
+    RadioState(String name) {
+      this.name = name;
+    }
+  }
+
+  private final Map<String, RadioState> radioStates =
+      Collections.synchronizedMap(
+          new LinkedHashMap<String, RadioState>(8, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, RadioState> e) {
+              return size() > 4;
+            }
+          });
+  private final Map<String, JSONObject> radioGhostCache = new ConcurrentHashMap<>();
+
+  /** A name for matching artists: no accents, no leading "the". */
+  private static String nk(String name) {
+    String n = norm(name);
+    return n.startsWith("the ") ? n.substring(4) : n;
+  }
+
+  private synchronized JSONObject artistByName(String name) {
+    String n = nk(name);
+    if (n.isEmpty()) return null;
+    for (JSONObject a : this.artistsByKey.values()) {
+      if (nk(a.optString("name")).equals(n)) return a;
+      JSONArray aka = a.optJSONArray("aka");
+      if (aka != null) {
+        for (int i = 0; i < aka.length(); i++) {
+          if (nk(aka.optString(i)).equals(n)) return a;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The artist of the item playing (a library song, or an archive.org song), or "". */
+  String radioArtistOf(MediaItem m) {
+    if (m == null || m.mediaMetadata.extras == null) return "";
+    Bundle ex = m.mediaMetadata.extras;
+    String made = ex.getString(EXTRA_RADIO_ARTIST, "");
+    if (!made.isEmpty()) return made;
+    try {
+      String item = ex.getString(EXTRA_ITEM);
+      JSONObject it = item == null ? null : new JSONObject(item);
+      if (it != null && "song".equals(it.optString("t"))) {
+        JSONObject t = track(it.optString("id"));
+        String a = t == null ? "" : t.optString("artist");
+        return a.isEmpty() && m.mediaMetadata.artist != null ? m.mediaMetadata.artist.toString() : a;
+      }
+      String rec = ex.getString(EXTRA_RECORD);
+      String guid = ex.getString(EXTRA_GUID, "");
+      if (rec != null && guid.startsWith("ia:")) return new JSONObject(rec).optString("artistName", "");
+    } catch (Exception ignored) {
+    }
+    return "";
+  }
+
+  boolean radioSeedable(MediaItem m) {
+    String a = radioArtistOf(m);
+    return !(a.isEmpty() || norm(a).startsWith("unknown") || norm(a).startsWith("various"));
+  }
+
+  private static String radioKey(JSONObject x) {
+    return "song".equals(x.optString("t")) ? "s:" + x.optString("id") : "e:" + x.optString("guid");
+  }
+
+  private List<JSONObject> radioLibSongs(JSONObject artist) {
+    List<JSONObject> out = new ArrayList<>();
+    if (artist == null) return out;
+    for (JSONObject r : artistRadioSongs(artist.optString("key"))) {
+      if (track(r.optString("id")) != null) out.add(r);
+    }
+    return out;
+  }
+
+  private RadioGroup radioAddGroup(RadioState st, String name, int w, JSONObject artist) {
+    for (RadioGroup g : st.groups) {
+      if (nk(g.name).equals(nk(name))) return g;
+    }
+    RadioGroup g = new RadioGroup(name, w, artist);
+    List<JSONObject> lib = radioLibSongs(artist);
+    g.libCount = lib.size();
+    g.list.addAll(lib);
+    Collections.shuffle(g.list);
+    st.groups.add(g);
+    return g;
+  }
+
+  // ----- related artists (the phone's saved list, then Deezer; kept a month) -----
+  private File similarFile() {
+    return new File(this.ctx.getFilesDir(), "car_similar.json");
+  }
+
+  private synchronized JSONObject readSimilar() {
+    try {
+      File f = similarFile();
+      if (!f.exists()) return new JSONObject();
+      return new JSONObject(readAll(new FileInputStream(f), 2 * 1024 * 1024));
+    } catch (Exception e) {
+      return new JSONObject();
+    }
+  }
+
+  private synchronized void saveSimilar(String key, List<String> names) {
+    try {
+      JSONObject all = readSimilar();
+      JSONObject rec = new JSONObject();
+      rec.put("ts", System.currentTimeMillis());
+      rec.put("names", new JSONArray(names));
+      all.put(key, rec);
+      if (all.length() > 150) all = new JSONObject(); // grows slowly; start over rather than prune
+      all.put(key, rec);
+      File f = similarFile(), part = new File(f.getPath() + ".part");
+      try (FileOutputStream out = new FileOutputStream(part)) {
+        out.write(all.toString().getBytes(StandardCharsets.UTF_8));
+      }
+      part.renameTo(f);
+    } catch (Exception ignored) {
+    }
+  }
+
+  private List<String> relatedArtists(String name, JSONObject libArtist) {
+    List<String> out = new ArrayList<>();
+    // The phone's own list (kept by the app for Daily Mixes), when this is a library artist.
+    if (libArtist != null) {
+      JSONObject sim = this.catalog.optJSONObject("similar");
+      JSONArray a = sim == null ? null : sim.optJSONArray(libArtist.optString("key"));
+      if (a != null && a.length() > 0) {
+        for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+        return out;
+      }
+    }
+    String k = nk(name);
+    JSONObject rec = readSimilar().optJSONObject(k);
+    if (rec != null && System.currentTimeMillis() - rec.optLong("ts") < RADIO_SIMILAR_TTL_MS) {
+      JSONArray a = rec.optJSONArray("names");
+      for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
+      return out;
+    }
+    try {
+      JSONObject s =
+          new JSONObject(
+              httpGet("https://api.deezer.com/search/artist?limit=5&q=" + URLEncoder.encode(name, "UTF-8"), 256 * 1024));
+      JSONArray d = s.optJSONArray("data");
+      long id = 0;
+      for (int i = 0; d != null && i < d.length(); i++) {
+        JSONObject a = d.optJSONObject(i);
+        if (a != null && nk(a.optString("name")).equals(k)) {
+          id = a.optLong("id");
+          break;
+        }
+      }
+      if (id != 0) {
+        JSONObject r = new JSONObject(httpGet("https://api.deezer.com/artist/" + id + "/related?limit=40", 512 * 1024));
+        JSONArray rd = r.optJSONArray("data");
+        for (int i = 0; rd != null && i < rd.length(); i++) {
+          String n = rd.optJSONObject(i) == null ? "" : rd.optJSONObject(i).optString("name");
+          if (!n.isEmpty()) out.add(n);
+        }
+      }
+      saveSimilar(k, out);
+    } catch (Exception e) {
+      if (rec != null) {
+        JSONArray a = rec.optJSONArray("names");
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
+      }
+    }
+    return out;
+  }
+
+  /** Library artists sharing a genre tag with the seed, when too few related ones are in the library. */
+  private synchronized List<JSONObject> radioGenreKin(JSONObject seed, Set<String> haveKeys) {
+    Set<String> genres = new HashSet<>();
+    for (JSONObject r : radioLibSongs(seed)) {
+      JSONObject t = track(r.optString("id"));
+      if (t != null) for (String g : t.optString("genre").toLowerCase(Locale.ROOT).split("[;/,]")) if (!g.trim().isEmpty()) genres.add(g.trim());
+    }
+    List<JSONObject> out = new ArrayList<>();
+    if (genres.isEmpty()) return out;
+    List<JSONObject> all = new ArrayList<>(this.artistsByKey.values());
+    Collections.shuffle(all);
+    for (JSONObject a : all) {
+      if (out.size() >= 6) break;
+      if (haveKeys.contains(a.optString("key"))) continue;
+      List<JSONObject> lib = radioLibSongs(a);
+      if (lib.size() < 3) continue;
+      boolean kin = false;
+      for (int i = 0; i < Math.min(5, lib.size()) && !kin; i++) {
+        JSONObject t = track(lib.get(i).optString("id"));
+        if (t == null) continue;
+        for (String g : t.optString("genre").toLowerCase(Locale.ROOT).split("[;/,]")) if (genres.contains(g.trim())) { kin = true; break; }
+      }
+      if (kin) out.add(a);
+    }
+    return out;
+  }
+
+  private void radioAddRelated(RadioState st, JSONObject seed, List<String> related) {
+    Set<String> have = new HashSet<>();
+    for (RadioGroup g : st.groups) if (g.artist != null) have.add(g.artist.optString("key"));
+    int inLib = 0, ghosts = 0;
+    for (String rn : related) {
+      if (nk(rn).equals(nk(st.name))) continue;
+      JSONObject a = artistByName(rn);
+      if (a != null) {
+        if (have.contains(a.optString("key")) || radioLibSongs(a).size() < 2 || inLib >= 14) continue;
+        have.add(a.optString("key"));
+        radioAddGroup(st, a.optString("name", rn), inLib < 3 ? 2 : 1, a);
+        inLib++;
+      } else if (ghosts < 3) {
+        radioAddGroup(st, rn, 1, null);
+        ghosts++;
+      }
+    }
+    if (inLib < 4) {
+      for (JSONObject a : radioGenreKin(seed, have)) radioAddGroup(st, a.optString("name"), 1, a);
+    }
+  }
+
+  // ----- mixing -----
+  private int radioLeft(RadioGroup g, Set<String> avoid) {
+    int n = 0;
+    for (JSONObject x : g.list) {
+      String k = radioKey(x);
+      if (!g.used.contains(k) && !avoid.contains(k)) n++;
+    }
+    return n;
+  }
+
+  private List<JSONObject> radioCompose(RadioState st, int n, Set<String> avoid) {
+    List<JSONObject> out = new ArrayList<>();
+    java.util.Random rnd = new java.util.Random();
+    String last = null;
+    int guard = 0;
+    while (out.size() < n && guard++ < n * 8) {
+      List<RadioGroup> live = new ArrayList<>();
+      for (RadioGroup g : st.groups) if (radioLeft(g, avoid) > 0) live.add(g);
+      if (live.isEmpty()) {
+        for (RadioGroup g : st.groups) {
+          g.used.clear();
+          Collections.shuffle(g.list, rnd);
+        }
+        for (RadioGroup g : st.groups) if (radioLeft(g, avoid) > 0) live.add(g);
+        if (live.isEmpty()) break;
+      }
+      List<RadioGroup> pool = new ArrayList<>();
+      for (RadioGroup g : live) if (!g.name.equals(last)) pool.add(g);
+      if (pool.isEmpty()) pool = live;
+      int total = 0;
+      for (RadioGroup g : pool) total += g.w;
+      int r = rnd.nextInt(Math.max(1, total));
+      RadioGroup pick = pool.get(0);
+      for (RadioGroup g : pool) {
+        r -= g.w;
+        if (r < 0) {
+          pick = g;
+          break;
+        }
+      }
+      JSONObject t = null;
+      for (JSONObject x : pick.list) {
+        String k = radioKey(x);
+        if (!pick.used.contains(k) && !avoid.contains(k)) {
+          t = x;
+          pick.used.add(k);
+          avoid.add(k);
+          break;
+        }
+      }
+      if (t == null) continue;
+      out.add(t);
+      last = pick.name;
+    }
+    return out;
+  }
+
+  /** One radio song as a queue item: a library song, or an archive.org song that plays like a song. */
+  private MediaItem radioItem(String listId, int idx, JSONObject x) throws JSONException {
+    MediaItem m = playable(listId, idx, x, null);
+    if ("song".equals(x.optString("t"))) return m;
+    Bundle b = new Bundle();
+    if (m.mediaMetadata.extras != null) b.putAll(m.mediaMetadata.extras);
+    b.remove(EXTRA_GUID);
+    b.remove(EXTRA_RECORD);
+    b.remove(PLAYBACK_STATUS);
+    b.remove(COMPLETION_PCT);
+    b.putBoolean(EXTRA_LIVE, false);
+    b.putString(EXTRA_RADIO_ARTIST, x.optString("artist"));
+    MediaMetadata md =
+        m.mediaMetadata
+            .buildUpon()
+            .setArtist(emptyToNull(x.optString("artist")))
+            .setAlbumTitle(emptyToNull(x.optString("sub")))
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setExtras(b)
+            .build();
+    return m.buildUpon().setMediaMetadata(md).build();
+  }
+
+  private List<MediaItem> radioItems(String listId, List<JSONObject> list, List<JSONObject> add) throws JSONException {
+    List<MediaItem> out = new ArrayList<>();
+    int base = list.size();
+    for (int i = 0; i < add.size(); i++) out.add(radioItem(listId, base + i, add.get(i)));
+    list.addAll(add);
+    return out;
+  }
+
+  private List<JSONObject> radioList(String listId) {
+    List<JSONObject> l = this.adhoc.get(listId);
+    if (l == null) {
+      l = new java.util.concurrent.CopyOnWriteArrayList<>();
+      this.adhoc.put(listId, l);
+    }
+    return l;
+  }
+
+  /** The list a radio's queue items point into; rebuilt (library songs only) if the car has forgotten it. */
+  private List<JSONObject> radioListItems(String listId) {
+    List<JSONObject> l = this.adhoc.get(listId);
+    if (l != null) return l;
+    try {
+      RadioState st = radioStates.get(listId);
+      if (st == null) {
+        String name = dec(listId.substring(SONG_RADIO_PREFIX.length()));
+        if (name.isEmpty()) return Collections.emptyList();
+        st = new RadioState(name);
+        JSONObject seed = artistByName(name);
+        radioAddGroup(st, name, 3, seed);
+        radioStates.put(listId, st);
+        radioAddRelated(st, seed, relatedArtists(name, seed));
+        st.relatedDone = true;
+      }
+      List<JSONObject> list = radioList(listId);
+      radioItems(listId, list, radioCompose(st, RADIO_BATCH * 2, new HashSet<String>()));
+      return list;
+    } catch (Exception e) {
+      return Collections.emptyList();
+    }
+  }
+
+  /**
+   * Starts a radio from the item playing: the first batch, library songs only (and the related artists
+   * already known), to replace what follows it. Null when there is nothing to build. Off the main thread.
+   */
+  List<MediaItem> radioStart(MediaItem seedItem) throws Exception {
+    String name = radioArtistOf(seedItem);
+    if (name.isEmpty()) return null;
+    String listId = SONG_RADIO_PREFIX + enc(name);
+    JSONObject seed = artistByName(name);
+    RadioState st = new RadioState(name);
+    radioAddGroup(st, name, 3, seed);
+    // Related artists already on hand (the phone's list, or kept from before); Deezer is asked afterwards.
+    JSONObject sim = this.catalog.optJSONObject("similar");
+    boolean known = (seed != null && sim != null && sim.optJSONArray(seed.optString("key")) != null)
+        || readSimilar().optJSONObject(nk(name)) != null;
+    if (known) {
+      radioAddRelated(st, seed, relatedArtists(name, seed));
+      st.relatedDone = true;
+    } else if (seed != null) {
+      Set<String> have = new HashSet<>();
+      have.add(seed.optString("key"));
+      for (JSONObject a : radioGenreKin(seed, have)) radioAddGroup(st, a.optString("name"), 1, a);
+    }
+    Set<String> avoid = new HashSet<>();
+    avoid.add(radioKeyOfItem(seedItem));
+    List<JSONObject> first = radioCompose(st, RADIO_BATCH, avoid);
+    this.adhoc.remove(listId);
+    radioStates.put(listId, st);
+    return radioItems(listId, radioList(listId), first);
+  }
+
+  private static String radioKeyOfItem(MediaItem m) {
+    try {
+      String item = m.mediaMetadata.extras == null ? null : m.mediaMetadata.extras.getString(EXTRA_ITEM);
+      JSONObject it = item == null ? null : new JSONObject(item);
+      if (it != null) return radioKey(it);
+    } catch (Exception ignored) {
+    }
+    return "";
+  }
+
+  /** The next batch for an endless radio. */
+  List<MediaItem> radioMore(String listId) throws Exception {
+    RadioState st = radioStates.get(listId);
+    if (st == null) {
+      radioListItems(listId); // the car forgot this radio: rebuilt for the next top-up
+      return null;
+    }
+    List<JSONObject> list = radioList(listId);
+    int[] windows = {40, 12, 4, 1};
+    List<JSONObject> more = new ArrayList<>();
+    for (int w : windows) {
+      Set<String> avoid = new HashSet<>();
+      for (int i = Math.max(0, list.size() - w); i < list.size(); i++) avoid.add(radioKey(list.get(i)));
+      more = radioCompose(st, RADIO_BATCH, avoid);
+      if (!more.isEmpty()) break;
+    }
+    if (more.isEmpty()) return null;
+    return radioItems(listId, list, more);
+  }
+
+  // ----- archive.org (after the radio has started) -----
+  private void radioLoadGroupArchive(RadioGroup g) {
+    if (g.iaDone) return;
+    g.iaDone = true;
+    JSONObject rec = null;
+    try {
+      if (g.artist != null) {
+        String key = g.artist.optString("key"), an = g.artist.optString("akaSig", "");
+        rec = CarStreaming.read(this.ctx, key);
+        if (!CarStreaming.fresh(rec, an)) {
+          List<String> aka = new ArrayList<>();
+          JSONArray ak = g.artist.optJSONArray("aka");
+          for (int i = 0; ak != null && i < ak.length(); i++) aka.add(ak.optString(i));
+          JSONObject r = CarStreaming.search(g.name, aka, an);
+          if (r != null) {
+            CarStreaming.put(this.ctx, key, r);
+            rec = r;
+          }
+        }
+      } else {
+        rec = this.radioGhostCache.get(nk(g.name));
+        if (rec == null) {
+          rec = CarStreaming.search(g.name, new ArrayList<String>(), "");
+          if (rec != null) this.radioGhostCache.put(nk(g.name), rec);
+        }
+      }
+    } catch (Exception ignored) {
+    }
+    if (rec == null) return;
+    Set<String> have = new HashSet<>();
+    for (JSONObject x : radioLibSongs(g.artist)) {
+      JSONObject t = track(x.optString("id"));
+      if (t != null) have.add(norm(t.optString("title")));
+    }
+    List<JSONObject> ia = new ArrayList<>();
+    int albums = 0;
+    for (JSONObject it : arrayOf(rec, "items")) {
+      if (albums >= 3) break;
+      String title = it.optString("title");
+      if (RADIO_COVER.matcher(title).find()) continue;
+      albums++;
+      for (JSONObject e : bookSections(it.optString("id"))) {
+        String st = e.optString("title");
+        String nt = norm(st);
+        if (nt.isEmpty() || have.contains(nt) || RADIO_LIVE.matcher(st).find()) continue;
+        have.add(nt);
+        try {
+          JSONObject c = new JSONObject(e.toString());
+          c.put("artist", g.name);
+          c.put("sub", it.optString("title"));
+          ia.add(c);
+        } catch (Exception ignored) {
+        }
+      }
+    }
+    Collections.shuffle(ia);
+    int cap = g.libCount > 0 ? Math.max(3, Math.round(g.libCount * 0.6f)) : ia.size();
+    g.list.addAll(ia.size() > cap ? ia.subList(0, cap) : ia);
+    Collections.shuffle(g.list);
+  }
+
+  /** Up to n songs of one group not yet in the queue, put on the end of the radio's list. */
+  private List<MediaItem> radioSprinkle(String listId, RadioState st, RadioGroup g, int n, boolean archiveOnly)
+      throws JSONException {
+    List<JSONObject> list = radioList(listId);
+    Set<String> inList = new HashSet<>();
+    for (JSONObject x : list) inList.add(radioKey(x));
+    List<JSONObject> pick = new ArrayList<>();
+    for (JSONObject x : g.list) {
+      if (pick.size() >= n) break;
+      String k = radioKey(x);
+      if (inList.contains(k) || g.used.contains(k)) continue;
+      if (archiveOnly && "song".equals(x.optString("t"))) continue;
+      pick.add(x);
+      g.used.add(k);
+    }
+    return radioItems(listId, list, pick);
+  }
+
+  /**
+   * The rest of a radio, off the main thread: Deezer's related artists when they weren't known, then
+   * archive.org songs for the artist and a few related ones. Each find goes to the sink (a few songs to
+   * slip into what is queued).
+   */
+  void radioLoadArchive(String listId, RadioSink sink) {
+    RadioState st = radioStates.get(listId);
+    if (st == null) return;
+    try {
+      JSONObject seed = artistByName(st.name);
+      if (!st.relatedDone) {
+        st.relatedDone = true;
+        int before = st.groups.size();
+        radioAddRelated(st, seed, relatedArtists(st.name, seed));
+        List<MediaItem> fresh = new ArrayList<>();
+        for (int i = before; i < st.groups.size() && fresh.size() < 5; i++) {
+          fresh.addAll(radioSprinkle(listId, st, st.groups.get(i), 2, false));
+        }
+        if (!fresh.isEmpty() && radioStates.get(listId) == st) sink.items(fresh);
+      }
+      List<RadioGroup> order = new ArrayList<>();
+      if (!st.groups.isEmpty()) order.add(st.groups.get(0));
+      for (RadioGroup g : st.groups) if (g.artist == null && !order.contains(g)) order.add(g);
+      for (RadioGroup g : st.groups) if (g.artist != null && order.size() < 5 && !order.contains(g)) order.add(g);
+      for (RadioGroup g : order) {
+        if (radioStates.get(listId) != st) return; // another radio started
+        radioLoadGroupArchive(g);
+        List<MediaItem> fresh = radioSprinkle(listId, st, g, 4, true);
+        if (!fresh.isEmpty()) sink.items(fresh);
+      }
+    } catch (Exception ignored) {
+    }
   }
 
   static String enc(String str) {

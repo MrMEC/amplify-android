@@ -62378,6 +62378,17 @@
           categories: podcastCategories.map(function(c){ return { id: String(c.id), name: c.name }; }),
           playlists: stationPlaylists.map(function(pl){ return { id: String(pl.id), label: pl.label || 'Playlist' }; }),
           mixes: mixes,
+          // Build 773 (Mark): related artists already known, so a radio started from a song in the car
+          // needs no lookup (the car asks Deezer itself for any artist not here).
+          similar: (function(){
+            var out = {};
+            try{
+              var ss = similarStore(), ks = Object.keys(ss).filter(function(k){ return ss[k] && ss[k].names && ss[k].names.length; });
+              ks.sort(function(x, y){ return (ss[y].ts || 0) - (ss[x].ts || 0); });
+              ks.slice(0, 120).forEach(function(k){ out[k] = ss[k].names.slice(0, 40); });
+            }catch(e){}
+            return out;
+          })(),
           genres: genreOrder.slice(0, 60),   // build 501: the car lists the first 60
           blacklist: blacklist.slice(),
           apiHosts: API_HOSTS.slice(),

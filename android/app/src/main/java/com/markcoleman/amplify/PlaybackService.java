@@ -64,6 +64,8 @@ public class PlaybackService extends MediaLibraryService {
   private static final SessionCommand PREV;
   private static final SessionCommand SKIP_BACK;
   private static final SessionCommand SKIP_FORWARD;
+  // Build 773 (Mark): the car's Radio button -- a radio from the song playing.
+  private static final SessionCommand RADIO = new SessionCommand("amplify.RADIO", Bundle.EMPTY);
   static PlaybackService instance;
   CarLibrary car;
   ExoPlayer exo;
@@ -515,13 +517,100 @@ public class PlaybackService extends MediaLibraryService {
 
   ImmutableList<CommandButton> buttons() {
     SkipAwarePlayer skipAwarePlayer = this.player;
-    return skipAwarePlayer == null
-        ? ImmutableList.of()
-        : skipAwarePlayer.isPodcastNow()
-            ? podcastButtons()
-            : (this.player.prevAvailable() || this.player.nextAvailable())
-                ? ImmutableList.of(trackButton(false, true), trackButton(true, true))
-                : ImmutableList.of();
+    if (skipAwarePlayer == null) return ImmutableList.of();
+    if (skipAwarePlayer.isPodcastNow()) return podcastButtons();
+    ImmutableList.Builder<CommandButton> b = ImmutableList.builder();
+    if (this.player.prevAvailable() || this.player.nextAvailable()) {
+      b.add(trackButton(false, true));
+      b.add(trackButton(true, true));
+    }
+    // Build 773 (Mark): start a radio from this song, from the car, without the phone.
+    try {
+      if (this.exo != null && this.car != null && this.player.isNativeMode() && this.car.radioSeedable(this.exo.getCurrentMediaItem())) {
+        b.add(
+            new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_amplify_radio)
+                .setDisplayName("Start radio")
+                .setSessionCommand(RADIO)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build());
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return b.build();
+  }
+
+  // ---- a radio started from the car (build 773) ----
+  private boolean radioStarting;
+
+  void startCarRadio() {
+    final MediaItem cur = this.exo == null ? null : this.exo.getCurrentMediaItem();
+    if (cur == null || radioStarting || this.player == null || !this.player.isNativeMode()) return;
+    if (!this.car.radioSeedable(cur)) return;
+    radioStarting = true;
+    this.io.execute(
+        () -> {
+          List<MediaItem> items = null;
+          try {
+            items = this.car.radioStart(cur);
+          } catch (Exception e) {
+            logCar("song radio: failed " + e);
+          }
+          final List<MediaItem> first = items;
+          this.main.post(
+              () -> {
+                radioStarting = false;
+                if (first == null || this.player == null || !this.player.isNativeMode()) return;
+                MediaItem now = this.exo.getCurrentMediaItem();
+                if (now == null || !cur.mediaId.equals(now.mediaId)) return; // the car moved on meanwhile
+                int idx = this.exo.getCurrentMediaItemIndex();
+                int n = this.exo.getMediaItemCount();
+                if (n > idx + 1) this.exo.removeMediaItems(idx + 1, n);
+                if (!first.isEmpty()) this.exo.addMediaItems(first);
+                logCar("song radio: " + first.size() + " songs");
+                updateButtons();
+                final String listId = listIdOf(first.isEmpty() ? null : first.get(0));
+                final String seedArtist = this.car.radioArtistOf(cur);
+                this.io.execute(
+                    () -> {
+                      String id = listId != null ? listId : CarLibrary.SONG_RADIO_PREFIX + CarLibrary.enc(seedArtist);
+                      this.car.radioLoadArchive(id, items2 -> this.main.post(() -> insertRadioItems(id, items2)));
+                    });
+              });
+        });
+  }
+
+  private static String listIdOf(MediaItem m) {
+    if (m == null || m.mediaId == null) return null;
+    int bar = m.mediaId.indexOf('|');
+    return bar < 0 ? null : m.mediaId.substring(0, bar);
+  }
+
+  /** Songs found for the radio after it started are slipped into the queue a few songs ahead. */
+  void insertRadioItems(String listId, List<MediaItem> items) {
+    if (items == null || items.isEmpty() || this.exo == null || this.player == null || !this.player.isNativeMode()) return;
+    int count = this.exo.getMediaItemCount();
+    int idx = this.exo.getCurrentMediaItemIndex();
+    boolean radioOn = count > 0 && this.exo.getMediaItemAt(count - 1).mediaId != null
+        && this.exo.getMediaItemAt(count - 1).mediaId.startsWith(listId + "|");
+    if (!radioOn) {
+      // The radio had no library songs to start with (an artist only on archive.org): its first songs.
+      MediaItem cur = this.exo.getCurrentMediaItem();
+      if (cur == null || (cur.mediaId != null && cur.mediaId.contains("|") && !this.car.radioSeedable(cur))) return;
+      if (count > idx + 1) return; // the car has its own queue now
+      this.exo.addMediaItems(items);
+      updateButtons();
+      return;
+    }
+    java.util.Random rnd = new java.util.Random();
+    for (MediaItem m : items) {
+      int c = this.exo.getMediaItemCount();
+      int lo = Math.min(c, idx + 3);
+      int hi = Math.min(c, lo + 14);
+      int at = Math.min(c, lo + rnd.nextInt(Math.max(1, hi - lo + 1)));
+      this.exo.addMediaItem(at, m);
+    }
+    logCar("song radio: slipped in " + items.size());
   }
 
   void updateButtons() {
@@ -669,6 +758,11 @@ public class PlaybackService extends MediaLibraryService {
   void topUpArtistRadio(MediaItem item) {
     if (item == null || item.mediaId == null || radioTopping) return;
     String id = item.mediaId;
+    // Build 773: a radio started from a song in the car is topped up the same way.
+    if (id.startsWith(CarLibrary.SONG_RADIO_PREFIX)) {
+      topUpSongRadio(id);
+      return;
+    }
     if (!id.startsWith(CarLibrary.RADIO_PREFIX)) return;
     int bar = id.indexOf('|');
     if (bar < 0) return;
@@ -693,6 +787,33 @@ public class PlaybackService extends MediaLibraryService {
                 if (cur == null || cur.mediaId == null || !cur.mediaId.startsWith(listId + "|")) return;
                 this.exo.addMediaItems(add);
                 logCar("artist radio: added " + add.size());
+              });
+        });
+  }
+
+  void topUpSongRadio(String id) {
+    int bar = id.indexOf('|');
+    if (bar < 0) return;
+    if (this.exo.getMediaItemCount() - this.exo.getCurrentMediaItemIndex() > 4) return;
+    final String listId = id.substring(0, bar);
+    radioTopping = true;
+    this.io.execute(
+        () -> {
+          List<MediaItem> more = null;
+          try {
+            more = this.car.radioMore(listId);
+          } catch (Exception e) {
+            more = null;
+          }
+          final List<MediaItem> add = more;
+          this.main.post(
+              () -> {
+                radioTopping = false;
+                if (add == null || add.isEmpty() || this.player == null || !this.player.isNativeMode()) return;
+                MediaItem cur = this.exo.getCurrentMediaItem();
+                if (cur == null || cur.mediaId == null || !cur.mediaId.startsWith(listId + "|")) return;
+                this.exo.addMediaItems(add);
+                logCar("song radio: added " + add.size());
               });
         });
   }
@@ -1125,6 +1246,7 @@ public class PlaybackService extends MediaLibraryService {
     public void onMediaItemTransition(MediaItem mediaItem, int i) {
       if (PlaybackService.this.player != null) {
         PlaybackService.this.player.refreshPodcast();
+        PlaybackService.this.updateButtons(); // build 773: the Radio button follows the song
       }
       // Zen presets are one long seamless loop: repeat the item, and put repeat back for the rest.
       try {
@@ -1186,6 +1308,7 @@ public class PlaybackService extends MediaLibraryService {
                   .add(PlaybackService.SKIP_FORWARD)
                   .add(PlaybackService.PREV)
                   .add(PlaybackService.NEXT)
+                  .add(PlaybackService.RADIO)
                   .build())
           .setMediaButtonPreferences(PlaybackService.this.buttons())
           .build();
@@ -1244,6 +1367,10 @@ public class PlaybackService extends MediaLibraryService {
           || PlaybackService.NEXT.customAction.equals(sessionCommand.customAction)) {
         PlaybackService.this.track(
             PlaybackService.NEXT.customAction.equals(sessionCommand.customAction));
+        return Futures.immediateFuture(new SessionResult(0));
+      }
+      if (PlaybackService.RADIO.customAction.equals(sessionCommand.customAction)) {
+        PlaybackService.this.main.post(PlaybackService.this::startCarRadio);
         return Futures.immediateFuture(new SessionResult(0));
       }
       return Futures.immediateFuture(new SessionResult(-6));
