@@ -160,7 +160,7 @@ def tags_of(rel):
     pics = [f for f in t.values() if f.FrameID == 'APIC']
     return {'title': g('TIT2'), 'artist': g('TPE1'), 'album': g('TALB'), 'year': g('TYER') or g('TDRC'), 'track': g('TRCK'), 'genre': g('TCON'), 'pic': len(pics[0].data) if pics else 0}
 ITEMS = "Array.prototype.map.call(document.querySelectorAll('#cleanupList .cl-item'), function(b){ var c = b.querySelector('.cl-pick'); return [b.querySelector('.cl-name').textContent, (b.querySelector('.cl-new')||{}).textContent || '', c ? c.checked : null]; })"
-CATS = "(function(){ var o = {}; Array.prototype.forEach.call(document.querySelectorAll('#cleanupCats .cl-cat'), function(b){ o[b.dataset.clGroup] = (b.querySelector('.cl-count')||{}).textContent || '0'; }); return o; })()"
+CATS = "(function(){ var o = {}; Array.prototype.forEach.call(document.querySelectorAll('#cleanupCats .cl-cat'), function(b){ if(b.dataset.clGroup === 'compcovers') return; o[b.dataset.clGroup] = (b.querySelector('.cl-count')||{}).textContent || '0'; }); return o; })()"
 
 async def find_and_save(pg, group, T, expect_items, shot):
     await pg.tap(f'.cl-cat[data-cl-group={group}]'); await pg.wait_for_timeout(300)

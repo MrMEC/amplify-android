@@ -10315,6 +10315,17 @@
       </div>
     </section>
 
+    <!-- Build 779 (Mark): a compilation's songs, each with the cover of the album it came from. -->
+    <section class="set-page" data-set-page="compsongs" data-set-title="" data-set-parent="cleanuplist" hidden>
+      <p class="set-lead" id="compSongsLead"></p>
+      <div class="cl-actions" id="compSongsActions"></div>
+      <div class="cl-list" id="compSongsList"></div>
+      <div class="cl-bar" id="compSongsBar" hidden>
+        <button type="button" class="confirm-cancel cl-bar-cancel" id="compSongsCancel">Cancel</button>
+        <button type="button" class="notice-ok cl-bar-save" id="compSongsSave">Save</button>
+      </div>
+    </section>
+
     <!-- Radio -->
     <section class="set-page" data-set-page="radio" data-set-title="Radio" hidden>
       <!-- Build 310: Stations Near Me on Home (asks for location access when turned on). -->
@@ -14144,7 +14155,8 @@
   function showSettingsCat(cat){
     var page = cat ? setPageEl(cat) : null;
     if(!page) cat = '';
-    if(cat !== 'cleanuplist' && typeof cleanupReview !== 'undefined'){ cleanupReview = null; cleanupSelect = null; }   // build 358
+    if(cat !== 'cleanuplist' && cat !== 'compsongs' && typeof cleanupReview !== 'undefined'){ cleanupReview = null; cleanupSelect = null; }   // build 358
+    if(cat !== 'compsongs' && typeof compReview !== 'undefined') compReview = null;   // build 779
     settingsCat = cat;
     Array.prototype.forEach.call(settingsPanelEl.querySelectorAll('.set-page'), function(p){ p.hidden = p !== page; });
     setHomeEl.hidden = !!cat;
@@ -14182,7 +14194,7 @@
     var out = [];
     Array.prototype.forEach.call(settingsPanelEl.querySelectorAll('.set-page'), function(pg){
       var cat = pg.getAttribute('data-set-page'), title = pg.getAttribute('data-set-title');
-      if(!title || cat === 'cleanuplist') return;
+      if(!title || cat === 'cleanuplist' || cat === 'compsongs') return;
       Array.prototype.forEach.call(pg.querySelectorAll('.settings-row'), function(row){
         if(row.style.display === 'none' || row.closest('[hidden]') && row.closest('[hidden]') !== pg) return;
         var lab = row.querySelector('.settings-label');
@@ -14290,7 +14302,10 @@
       icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="m3.5 16 5-5 4 4M14 13l2-2 4.5 4.5"/><path d="M4 4l16 16"/>' },
     { id: 'lowart', name: 'Low-resolution covers', sub: 'Smaller than ' + CLEANUP_MIN_ART + ' \u00d7 ' + CLEANUP_MIN_ART,
       lead: 'These covers are smaller than ' + CLEANUP_MIN_ART + ' \u00d7 ' + CLEANUP_MIN_ART + ' pixels. Tap one to pick a sharper one.',
-      icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/>' }
+      icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/>' },
+    { id: 'compcovers', name: 'Compilation covers', sub: 'Give each song its own album\u2019s cover',
+      lead: 'Songs on a compilation can wear the cover of the album they came from. Find them all at once, or tap a compilation to do it song by song.',
+      icon: '<rect x="3.5" y="7.5" width="13" height="13" rx="1.5"/><path d="M7.5 7.5V5a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 20.5 5v10a1.5 1.5 0 0 1-1.5 1.5h-2.5"/>' }
   ];
   function cleanupSongMissing(t){
     if(t.metaKey === '') return true;
@@ -14306,7 +14321,8 @@
       albums: albums.filter(function(a){ return a.tracks.some(function(t){ return !String(t.year || '').trim() || !String(t.genre || '').trim(); }); }),
       noart: albums.filter(function(a){ return !a.tracks.some(function(t){ return t.hasArt; }); }),
       withArt: albums.filter(function(a){ return a.tracks.some(function(t){ return t.hasArt; }); }),
-      lowart: [], artPending: true
+      lowart: [], artPending: true,
+      compcovers: albums.filter(function(a){ return a.various; })
     };
     cleanupState = st;
     cleanupMeasureArt(st);
@@ -14444,6 +14460,11 @@
         bits.push(noYear && noGenre ? 'No year or genre' : noYear ? 'No year' : 'No genre');
       } else if(cleanupGroup === 'lowart' && x._artSize){
         bits.push(x._artSize.w + ' \u00d7 ' + x._artSize.h);
+      } else if(cleanupGroup === 'compcovers'){
+        var sigs = {};
+        x.tracks.forEach(function(t){ sigs[t.artSig || (t.hasArt ? '?' : '-')] = 1; });
+        var nd = Object.keys(sigs).length;
+        bits = [plural(x.tracks.length, 'song', 'songs'), nd > 1 ? nd + ' different covers' : 'One shared cover'];
       }
       sub.textContent = bits.filter(Boolean).join(' \u00b7 ');
     }
@@ -14516,7 +14537,8 @@
     songs: { button: 'Find details online', what: 'Tags', noun: ['song', 'songs'] },
     albums: { button: 'Find year and genre online', what: 'Tags', noun: ['album', 'albums'] },
     noart: { button: 'Find covers online', what: 'Covers', noun: ['album', 'albums'] },
-    lowart: { button: 'Find sharper covers online', what: 'Covers', noun: ['album', 'albums'] }
+    lowart: { button: 'Find sharper covers online', what: 'Covers', noun: ['album', 'albums'] },
+    compcovers: { button: 'Find every song\u2019s own cover online', what: 'Covers', noun: ['compilation', 'compilations'] }
   };
   function clNorm(v){
     return String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -14814,7 +14836,7 @@
   function startCleanupLookup(){
     var group = cleanupGroup, list = (cleanupState && cleanupState[group] || []).slice();
     if(!list.length) return;
-    var look = group === 'songs' ? clLookupSong : group === 'albums' ? clLookupAlbum : clLookupCover;
+    var look = group === 'songs' ? clLookupSong : group === 'albums' ? clLookupAlbum : group === 'compcovers' ? clLookupComp : clLookupCover;
     var rv = { group: group, found: new Map(), picked: new Set(), looked: new Set(), stopped: false };
     var i = 0, cfg = CLEANUP_LOOKUP[group];
     var seq = showNotice({ kind: 'working', title: 'Looking up ' + (list.length === 1 ? '1 ' + cfg.noun[0] : list.length + ' ' + cfg.noun[1]),
@@ -14854,6 +14876,12 @@
     if(!rv || !rv.picked.size) return;
     var group = rv.group, cfg = CLEANUP_LOOKUP[group];
     var picked = (cleanupState[group] || []).filter(function(x){ return rv.picked.has(x); });
+    if(group === 'compcovers'){
+      var jobs = new Map();
+      picked.forEach(function(a){ var f = rv.found.get(a); if(f && f.matches) f.matches.forEach(function(m, t){ jobs.set(t, m); }); });
+      compApply(jobs, picked, function(){ cleanupReview = null; });
+      return;
+    }
     var tracks = [], fixFor = new Map();
     picked.forEach(function(x){
       var f = rv.found.get(x);
@@ -14948,9 +14976,294 @@
     cleanupSelect = null;
     renderCleanupList();
   });
+  // ---------- Compilation covers (build 779, Mark) ----------
+  // A compilation's songs share one cover. Here each song can wear the cover of the album it came
+  // from: found online for every compilation at once (the group's Find button), for one compilation
+  // (its own page), or chosen by hand for one song. The cover goes into the song's file like any
+  // Cleanup cover, and the compilation is remembered (lockCompilationOf) so it stays one album
+  // although its songs no longer share a cover.
+  var cleanupComp = null, compReview = null;
+  // The song's own album on Deezer: the earliest release of that song that isn't itself a
+  // compilation, live or tribute album (and isn't this compilation).
+  function clLookupCompSong(t, compName){
+    var title = String(t.name || '').trim(), artist = String(t.artist || '').trim();
+    if(!title || !artist) return Promise.resolve(null);
+    var q = 'artist:' + dzQ(sanitizeArtistName(artist) || artist) + ' track:' + dzQ(title);
+    return deezerAsk(DZ + 'search/track?limit=40&q=' + encodeURIComponent(q)).then(function(d){
+      var seen = {}, hits = ((d && d.data) || []).filter(function(x){
+        if(!x || !x.album || !x.album.id || seen[x.album.id]) return false;
+        var al = x.album.title || '';
+        if(clNorm(x.title_short || x.title) !== clNorm(title) || !clSameArtist(x.artist && x.artist.name, artist)) return false;
+        if(clNorm(al) === clNorm(compName) || COMPILATION_RE.test(al) || POP_LIVE_RE.test(al) || POP_COVER_RE.test(al)) return false;
+        var cv = x.album.cover_xl || x.album.cover_big || '';
+        if(!cv || /\/images\/cover\/\//.test(cv)) return false;
+        seen[x.album.id] = 1;
+        return true;
+      }).slice(0, 3);
+      if(!hits.length) return null;
+      return Promise.all(hits.map(function(h){
+        return deezerAsk(DZ + 'track/' + h.id).then(function(f){
+          var rd = (f && (f.release_date || (f.album && f.album.release_date))) || '';
+          return { h: h, date: /^\d{4}/.test(rd) && rd.slice(0, 4) !== '0000' ? rd : '9999' };
+        }, function(){ return { h: h, date: '9999' }; });
+      })).then(function(list){
+        list.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+        var best = list[0], al = best.h.album, y = best.date === '9999' ? '' : best.date.slice(0, 4);
+        return { album: al.title, year: y, cover: al.cover_xl || al.cover_big, thumb: al.cover_medium || al.cover_xl || al.cover_big,
+          label: '→ ' + al.title + (y ? ' (' + y + ')' : '') };
+      });
+    });
+  }
+  // A whole compilation (Cleanup's list): { matches: Map(song -> match), thumb, label } or null.
+  function clLookupComp(a){
+    var matches = new Map(), i = 0, tracks = a.tracks;
+    function next(){
+      if(i >= tracks.length) return Promise.resolve();
+      var t = tracks[i++];
+      return clLookupCompSong(t, a.album).then(function(m){ if(m) matches.set(t, m); }, function(){}).then(next);
+    }
+    return next().then(function(){
+      if(!matches.size) return null;
+      return { matches: matches, thumb: matches.values().next().value.thumb,
+        label: matches.size + ' of ' + tracks.length + ' songs matched' };
+    });
+  }
+  // jobs: Map(song -> { cover: url }); albums: the compilations they belong to.
+  function compApply(jobs, albums, onSaved){
+    var tracks = [];
+    jobs.forEach(function(m, t){ tracks.push(t); });
+    var n = tracks.length;
+    if(!n) return;
+    confirmDelete({
+      title: 'Save in ' + (n === 1 ? '1 song file' : n + ' song files') + '?',
+      message: 'Each song’s own album cover is written into its music file, in place of the compilation’s cover. The compilation stays one album.',
+      ok: 'Save', safe: true
+    }).then(function(ok){
+      if(!ok) return;
+      albums.forEach(function(a){ lockCompilationOf(a.tracks); });
+      var seq = 0, covers = {};
+      function say(msg){
+        var m = document.getElementById('noticeMsg');
+        if(m && noticeShown && noticeShown.seq === seq) m.textContent = msg;
+      }
+      function getCovers(){
+        var urls = [];
+        jobs.forEach(function(m){ if(urls.indexOf(m.cover) === -1) urls.push(m.cover); });
+        var k = 0;
+        return urls.reduce(function(pr, u){
+          return pr.then(function(){
+            k++;
+            say('Getting covers · ' + k + ' of ' + urls.length);
+            return coverFromImage(u).then(function(c){ covers[u] = c; }, function(){});
+          });
+        }, Promise.resolve());
+      }
+      function changesFor(doc, t){
+        var m = jobs.get(t), cv = m && covers[m.cover];
+        return cv ? { cover: cv } : {};
+      }
+      function finished(res){
+        closeNotice(seq);
+        if(onSaved) onSaved();
+        showNotice({ kind: res.skipped.length && !res.saved.length ? 'error' : 'done', title: 'Covers saved',
+          message: batchSummary(res, 'Covers'), autoClose: false });
+        cleanupScan();
+        cleanupRedraw();
+      }
+      function failed(err){
+        closeNotice(seq);
+        if(err && err.code === 'NO_WRITE'){
+          showNotice({ kind: 'info', title: 'Allow Amplify to change the files', message: folderPermissionText(err.tree), autoClose: false,
+            actions: [{ label: 'Not Now' }, { label: 'Allow', primary: true, run: function(){
+              askFolderWrite(err.tree).then(function(r){
+                if(r !== 'ok'){
+                  showNotice({ kind: 'error', message: r === 'other' ? 'That was a different folder. Choose “' + folderNameOfTree(err.tree) + '”.' : 'The rest wasn’t saved.' });
+                  return;
+                }
+                seq = showNotice({ kind: 'working', title: 'Saving', message: '', autoClose: false, actions: [] });
+                err.resume().then(finished, failed);
+              }, function(){ showNotice({ kind: 'error', message: 'Permission wasn’t given, so the rest wasn’t saved.' }); });
+            } }] });
+          return;
+        }
+        showNotice({ kind: 'error', message: 'The covers couldn’t be saved' + (err && err.message ? ': ' + err.message : '.') });
+        cleanupScan();
+        cleanupRedraw();
+      }
+      seq = showNotice({ kind: 'working', title: 'Saving', message: '', autoClose: false, actions: [] });
+      getCovers().then(function(){
+        return saveTagsToTracks(tracks, changesFor, function(i, total){ say((i + 1) + ' of ' + total + ' songs'); });
+      }).then(finished, failed);
+    });
+  }
+  function openCompSongs(a){
+    cleanupComp = a;
+    compReview = null;
+    var page = setPageEl('compsongs');
+    page.setAttribute('data-set-title', a.album);
+    renderCompSongs();
+    showSettingsCat('compsongs');
+  }
+  function compRefreshOpen(){
+    if(!cleanupComp || !cleanupState) return;
+    var k = cleanupComp.key;
+    cleanupComp = (cleanupState.compcovers || []).filter(function(x){ return x.key === k; })[0] || null;
+    if(!cleanupComp){ showSettingsCat('cleanuplist'); renderCleanupList(); }
+  }
+  function renderCompSongs(){
+    var a = cleanupComp, box = document.getElementById('compSongsList'), acts = document.getElementById('compSongsActions');
+    if(!a || !box || !acts) return;
+    document.getElementById('compSongsLead').textContent = 'Each song can use the cover of the album it came from. Tap a song to choose its cover, or find them all online.';
+    var rv = compReview && compReview.album === a ? compReview : null;
+    acts.innerHTML = '';
+    if(rv){
+      var n = rv.found.size, p = document.createElement('p');
+      p.className = 'cl-review-note';
+      p.textContent = n ? 'Found ' + n + ' of ' + a.tracks.length + '. Untick any you don’t want, then Save.'
+        : 'Nothing was found online for these. Tap a song to choose its cover by hand.';
+      acts.appendChild(p);
+      if(n) acts.appendChild(clPickAllRow(function(on){
+        rv.found.forEach(function(v, t){ if(on) rv.picked.add(t); else rv.picked.delete(t); });
+        renderCompSongs();
+      }, rv.picked.size === n));
+    } else {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'settings-data-btn settings-wide-btn cl-find';
+      b.id = 'compFindBtn';
+      b.innerHTML = '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>';
+      b.appendChild(document.createTextNode('Find each song’s cover online'));
+      b.addEventListener('click', compFind);
+      var row = document.createElement('div');
+      row.className = 'cl-action-row';
+      row.appendChild(b);
+      acts.appendChild(row);
+    }
+    box.innerHTML = '';
+    a.tracks.forEach(function(t){ box.appendChild(buildCompSongRow(t, a, rv)); });
+    syncCompBar();
+  }
+  function buildCompSongRow(t, a, rv){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cl-item';
+    var art = document.createElement('span');
+    art.className = 'cl-art tile-art';
+    try{ renderStationArt(art, t); }catch(e){}
+    var text = document.createElement('span');
+    text.className = 'cl-text';
+    var nm = document.createElement('span'); nm.className = 'cl-name'; nm.textContent = t.name || t.fileName || '';
+    var sub = document.createElement('span'); sub.className = 'cl-sub'; sub.textContent = t.artist || '';
+    text.appendChild(nm); text.appendChild(sub);
+    b.appendChild(art); b.appendChild(text);
+    var found = rv && rv.found.get(t);
+    if(rv){
+      var line = document.createElement('span');
+      line.className = 'cl-new' + (found ? '' : ' none');
+      line.textContent = found ? found.label : (rv.looked.has(t) ? 'No match found' : 'Not looked up');
+      text.appendChild(line);
+    }
+    if(found){
+      var na = document.createElement('img');
+      na.className = 'cl-art cl-art-new';
+      na.alt = '';
+      na.src = found.thumb;
+      b.appendChild(na);
+      var ck = document.createElement('input');
+      ck.type = 'checkbox';
+      ck.className = 'cl-pick';
+      ck.checked = rv.picked.has(t);
+      ck.setAttribute('aria-label', 'Use this');
+      ck.addEventListener('click', function(e){ e.stopPropagation(); });
+      ck.addEventListener('change', function(){
+        if(ck.checked) rv.picked.add(t); else rv.picked.delete(t);
+        syncCompBar();
+      });
+      b.appendChild(ck);
+      b.addEventListener('click', function(){ ck.checked = !ck.checked; ck.dispatchEvent(new Event('change')); });
+      return b;
+    }
+    if(rv) b.classList.add('cl-item-off');
+    var chev = document.createElement('i');
+    chev.className = 'fa-solid fa-chevron-right set-cat-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    b.appendChild(chev);
+    b.addEventListener('click', function(){ compPickCover(t, a); });
+    return b;
+  }
+  function syncCompBar(){
+    var bar = document.getElementById('compSongsBar'), btn = document.getElementById('compSongsSave');
+    var rv = compReview && compReview.album === cleanupComp ? compReview : null;
+    bar.hidden = !rv || !rv.found.size;
+    if(!rv) return;
+    var n = rv.picked.size;
+    btn.disabled = !n;
+    btn.textContent = n ? 'Save ' + n : 'Save';
+  }
+  // One song, by hand: the cover dialog for just that song (saved in its file).
+  function compPickCover(t, a){
+    lockCompilationOf(a.tracks);
+    openArtUrlDialogFor({
+      key: favKey(t),
+      files: [t],
+      name: (t.name || '') + (t.artist ? ' ' + t.artist : ''),
+      title: 'Song Cover',
+      suggest: { kind: 'album', artist: t.artist || '', album: t.name || '' },
+      filesOn: true,
+      refresh: function(){ try{ refreshStationArt(t); }catch(e){} cleanupRescanSoon(); }
+    });
+  }
+  // One compilation's songs looked up together.
+  function compFind(){
+    var a = cleanupComp;
+    if(!a) return;
+    var list = a.tracks.slice();
+    var rv = { album: a, found: new Map(), picked: new Set(), looked: new Set(), stopped: false };
+    var next = 0, running = 0, finishedN = 0, ended = false;
+    var seq = showNotice({ kind: 'working', title: 'Looking up ' + (list.length === 1 ? '1 song' : list.length + ' songs'),
+      message: '0 of ' + list.length, autoClose: false,
+      actions: [{ label: 'Stop', run: function(){ rv.stopped = true; } }] });
+    function progress(){
+      var m = document.getElementById('noticeMsg');
+      if(m && noticeShown && noticeShown.seq === seq) m.textContent = Math.min(finishedN, list.length) + ' of ' + list.length + (rv.found.size ? ' · found ' + rv.found.size : '');
+    }
+    function done(){
+      closeNotice(seq);
+      if(cleanupComp !== a || settingsCat !== 'compsongs') return;
+      compReview = rv;
+      renderCompSongs();
+    }
+    function pump(){
+      if(ended) return;
+      if(rv.stopped || (next >= list.length && !running)){ ended = true; done(); return; }
+      while(running < 3 && next < list.length && !rv.stopped){
+        var t = list[next++];
+        running++;
+        (function(t){
+          clLookupCompSong(t, a.album).then(function(m){
+            rv.looked.add(t);
+            if(m){ rv.found.set(t, m); rv.picked.add(t); }
+          }, function(){ rv.looked.add(t); }).then(function(){ running--; finishedN++; progress(); pump(); });
+        })(t);
+      }
+    }
+    pump();
+  }
+  document.getElementById('compSongsSave').addEventListener('click', function(){
+    var rv = compReview;
+    if(!rv || !rv.picked.size) return;
+    var jobs = new Map();
+    rv.picked.forEach(function(t){ jobs.set(t, rv.found.get(t)); });
+    compApply(jobs, [rv.album], function(){ compReview = null; });
+  });
+  document.getElementById('compSongsCancel').addEventListener('click', function(){
+    compReview = null;
+    renderCompSongs();
+  });
   function fixCleanupItem(x){
     if(cleanupGroup === 'songs'){ openTagSheet(x); return; }
     if(cleanupGroup === 'albums'){ openAlbumTagSheet(x); return; }
+    if(cleanupGroup === 'compcovers'){ openCompSongs(x); return; }
     var akey = x.key;
     openArtUrlDialogFor({
       key: 'album:' + akey,
@@ -14968,7 +15281,7 @@
     if(cleanupRescanTimer) clearTimeout(cleanupRescanTimer);
     cleanupRescanTimer = setTimeout(function(){
       cleanupRescanTimer = null;
-      if(!settingsOverlay.classList.contains('open') || (settingsCat !== 'cleanup' && settingsCat !== 'cleanuplist')) return;
+      if(!settingsOverlay.classList.contains('open') || (settingsCat !== 'cleanup' && settingsCat !== 'cleanuplist' && settingsCat !== 'compsongs')) return;
       cleanupSelect = null;
       cleanupScan();
       cleanupRedraw();
@@ -14977,6 +15290,7 @@
   function cleanupRedraw(){
     if(!settingsOverlay.classList.contains('open')) return;
     if(settingsCat === 'cleanup') renderCleanupCats();
+    else if(settingsCat === 'compsongs'){ compRefreshOpen(); renderCompSongs(); }
     else if(settingsCat === 'cleanuplist'){
       var box = document.getElementById('cleanupList'), y = settingsPanelEl.scrollTop;
       var keep = box && box._shown;
@@ -20733,6 +21047,8 @@
     // is the channel's picture wherever the channel shows (carousel, player, Now Playing).
     if(!own && track && track.videoChannel && track.channel && track.channel.url) own = getCustomArtUrl('chart:' + track.channel.url);
     if(own || !isLocalTrack(track) || !String(track.album || '').trim()) return own;
+    // Build 779: a compilation whose songs wear their own albums' covers has no one cover to share.
+    if(compLockCount && compLockOf(track) !== null) return own;
     var key = albumKeyFor(track), legacy = legacyAlbumKeyFor(track);
     return getCustomArtUrl('album:' + key) || (legacy !== key ? getCustomArtUrl('album:' + legacy) : null);
   }
@@ -45790,6 +46106,35 @@
   // the cover keeps two different records that happen to share a name and a folder apart.
   var VARIOUS_ARTISTS = 'Various Artists';
   var compilationById = null, compilationSig = '', compilationVersion = 0;
+  // Build 779 (Mark): a compilation whose songs were given their own albums' covers. Songs are
+  // recognised as one compilation by sharing one cover; once they don't, this remembers that the
+  // folder + album is still a compilation. group -> the cover most of its songs had when it was
+  // locked (the compilation's own cover, which its tile keeps showing while any song has it).
+  var COMP_LOCK_KEY = 'amplifyCompLocks';
+  var compLocks = {}, compLockCount = 0;
+  try{ var cl0 = JSON.parse(localStorage.getItem(COMP_LOCK_KEY) || '{}'); if(cl0 && typeof cl0 === 'object' && !Array.isArray(cl0)) compLocks = cl0; }catch(e){}
+  compLockCount = Object.keys(compLocks).length;
+  function compLockOf(track){
+    if(!compLockCount || !track) return null;
+    var g = compilationGroupOf(track);
+    return g && Object.prototype.hasOwnProperty.call(compLocks, g) ? String(compLocks[g] || '') : null;
+  }
+  function lockCompilationOf(tracks){
+    var counts = {}, best = '', bn = 0, changed = false;
+    tracks.forEach(function(t){
+      if(!t.artSig) return;
+      counts[t.artSig] = (counts[t.artSig] || 0) + 1;
+      if(counts[t.artSig] > bn){ bn = counts[t.artSig]; best = t.artSig; }
+    });
+    tracks.forEach(function(t){
+      var g = compilationGroupOf(t);
+      if(g && !Object.prototype.hasOwnProperty.call(compLocks, g)){ compLocks[g] = best; compLockCount++; changed = true; }
+    });
+    if(changed){
+      try{ localStorage.setItem(COMP_LOCK_KEY, JSON.stringify(compLocks)); }catch(e){}
+      compilationVersion++;
+    }
+  }
   // An album whose album-artist tag says it is by many artists is one album, whatever the
   // folders or covers look like -- the tag is the person saying so outright.
   function isVariousAlbumArtist(name){
@@ -45835,7 +46180,8 @@
         // them) is taken as matching; the pass regroups if it turns out not to.
         if(t.artSig && !arts[t.artSig]){ arts[t.artSig] = true; nArts++; }
       });
-      if(nArtists < 2 || nArts > 1) return;
+      var locked = compLockCount && Object.prototype.hasOwnProperty.call(compLocks, g);
+      if(!locked && (nArtists < 2 || nArts > 1)) return;
       var nl = g.indexOf('\n');
       var key = 'va|' + g.slice(nl + 1) + '|' + g.slice(0, nl);
       tracks.forEach(function(t){ map[favKey(t)] = key; });
@@ -45933,6 +46279,12 @@
   // Whichever track in the group actually has cover art is the one the group's tile borrows
   // it from; falling back to the first track keeps the generated placeholder stable.
   function artSourceForTracks(tracks){
+    var lk = tracks.length && compLockCount ? compLockOf(tracks[0]) : null;
+    if(lk){
+      for(var k = 0; k < tracks.length; k++){
+        if(tracks[k].hasArt && tracks[k].artSig === lk) return tracks[k];
+      }
+    }
     for(var i = 0; i < tracks.length; i++){
       if(tracks[i].hasArt) return tracks[i];
     }
