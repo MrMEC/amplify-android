@@ -1162,8 +1162,29 @@
       display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0;
       margin:0; padding:0; overflow-x:hidden; overflow-y:auto; max-width:none;
       background:var(--main-fill, var(--main-bg)); border-right:1px solid var(--border);
-      scrollbar-width:none; -ms-overflow-style:none; transition:none;
+      scrollbar-width:none; -ms-overflow-style:none;
+      box-shadow:3px 0 14px rgba(0,0,0,.35);
+      transition:transform .26s cubic-bezier(.4,0,.2,1), visibility 0s linear 0s;
     }
+    /* Build 780 (Mark): the rail slides out to the left and back. It lies over the results (covering
+       the cover art) instead of pushing them, so the list never moves; the handle on its edge
+       slides it. */
+    body.search-open.search-view.search-rail.search-rail-off #searchTabs{
+      transform:translateX(-100%); visibility:hidden; box-shadow:none;
+      transition:transform .26s cubic-bezier(.4,0,.2,1), visibility 0s linear .26s;
+    }
+    #searchRailToggle{ display:none; }
+    body.search-open.search-view.search-rail #searchRailToggle{
+      display:flex; align-items:center; justify-content:center; position:fixed; z-index:41;
+      left:100px; top:calc(var(--search-sheet-h) + 10px); width:22px; height:46px; padding:0;
+      border:1px solid var(--border); border-left:0; border-radius:0 12px 12px 0;
+      background:var(--main-fill, var(--main-bg)); color:var(--text-dim); cursor:pointer;
+      box-shadow:3px 0 10px rgba(0,0,0,.25); transition:left .26s cubic-bezier(.4,0,.2,1);
+    }
+    body.search-open.search-view.search-rail #searchRailToggle svg{ width:14px; height:14px; transition:transform .26s; }
+    body.search-open.search-view.search-rail.search-rail-off #searchRailToggle{ left:0; }
+    body.search-open.search-view.search-rail.search-rail-off #searchRailToggle svg{ transform:rotate(180deg); }
+    body.kb-open.search-open.search-view.search-rail #searchRailToggle{ display:none; }
     body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
     body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
     body.search-open.search-view.search-rail #searchTabs .home-tab{
@@ -1177,9 +1198,8 @@
     }
     /* Name and count read as one line of text, "Stations (3)", wrapping between words. */
     body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; text-wrap:balance; }
-    /* Wide thumbnails (archive, episodes) shrink a little in the narrower column. */
-    body.search-open.search-view.search-rail #stationsGrid .song-row .song-row-art.video-result-art.wide{ width:56px; height:32px; margin:7px 0 8px; }
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(100px + 12px - var(--main-pad)); margin-right:calc(10px - var(--main-pad)); margin-top:-12px; }
+    /* The results use the full width; the rail lies over their left edge when it is out. */
+    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(10px - var(--main-pad)); margin-right:calc(10px - var(--main-pad)); margin-top:-12px; }
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
@@ -57799,9 +57819,31 @@
     btn.innerHTML = '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span></span>';
   }
 
+  // Build 780: the rail slides out of the way (remembered).
+  function setSearchRailOff(off){
+    document.body.classList.toggle('search-rail-off', !!off);
+    try{ localStorage.setItem('amplifySearchRailOff', off ? '1' : ''); }catch(e){}
+    var t = document.getElementById('searchRailToggle');
+    if(t){ t.setAttribute('aria-expanded', off ? 'false' : 'true'); t.setAttribute('aria-label', off ? 'Show categories' : 'Hide categories'); }
+  }
+  function ensureSearchRailToggle(){
+    var t = document.getElementById('searchRailToggle');
+    if(t) return;
+    t = document.createElement('button');
+    t.type = 'button';
+    t.id = 'searchRailToggle';
+    t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+    t.addEventListener('click', function(){ setSearchRailOff(!document.body.classList.contains('search-rail-off')); });
+    document.body.appendChild(t);
+    var off = false;
+    try{ off = localStorage.getItem('amplifySearchRailOff') === '1'; }catch(e){}
+    setSearchRailOff(off);
+  }
+
   function renderSearchTabsRow(available){
     searchTabs.innerHTML = '';
     searchTabs.style.display = '';
+    ensureSearchRailToggle();
     document.body.classList.add('search-rail');
     available.forEach(function(g){
       var btn = document.createElement('button');
@@ -57817,6 +57859,7 @@
         if(searchState === lastSearch) saveLastSearch();
         applySearchResults();
         window.scrollTo(0, 0);
+        if(window.matchMedia('(max-width: 900px) and (orientation: portrait)').matches) setSearchRailOff(true);   // build 780: picking a category slides the rail away
       });
       searchTabs.appendChild(btn);
     });
