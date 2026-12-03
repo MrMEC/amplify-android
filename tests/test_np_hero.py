@@ -145,6 +145,8 @@ PORTRAIT = root + '/portrait.jpg'
 subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=600x800:rate=1', '-frames:v', '1', PORTRAIT], check=True)
 LOGO = root + '/logo.png'
 subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x2266cc:size=400x220,drawbox=x=40:y=40:w=320:h=140:color=white@0.9:t=fill', '-frames:v', '1', LOGO], check=True)
+YT = root + '/yt.jpg'
+subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=1,pad=480:360:0:45:black', '-frames:v', '1', YT], check=True)
 COVER = root + '/cover.jpg'
 subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=size=600x600:rate=1', '-frames:v', '1', COVER], check=True)
 BIO = ('Prince Rogers Nelson was an American singer, songwriter, musician and record producer. Known for his flamboyant stage presence '
@@ -160,7 +162,7 @@ async def files_route(route):
     u = urlparse(route.request.url)
     if u.hostname == '127.0.0.1': return await route.continue_()
     if u.hostname == 'i.ytimg.com':
-        return await route.fulfill(path=root + '/cover.jpg', headers={'Access-Control-Allow-Origin': '*'})
+        return await route.fulfill(path=root + ('/yt.jpg' if 'abc123' in u.path else '/cover.jpg'), headers={'Access-Control-Allow-Origin': '*'})
     if u.hostname == 'covers.example':
         f = root + u.path
         if os.path.exists(f):
@@ -238,6 +240,13 @@ async def run(theme, b):
     check(h['play'] == 'pause', f'[{theme}] its button follows playback')
     await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(300)
     await pg.screenshot(path=f'{shots}/hero-channel-{theme}.png')
+    # Build 793 (Mark): a channel whose picture is a YouTube thumbnail shows it full width (16:9), not inset like a logo
+    await pg.evaluate(f"__h.fake({json.dumps(dict(CHANNEL, name='80s Videos', url='https://tv.example/80s.m3u8', urlToResolve='https://tv.example/80s.m3u8', favicon='https://i.ytimg.com/vi/abc123/hqdefault.jpg'))})"); await pg.wait_for_timeout(1500)
+    y = await pg.evaluate("(function(){ var sl = Array.from(document.querySelectorAll('.nph-slide')).filter(function(x){ return x.querySelector('.nph-title').textContent === '80s Videos'; })[0], a = sl.querySelector('.nph-art'), i = a.querySelector('img'), r = sl.getBoundingClientRect(), ar = a.getBoundingClientRect(), ir = i ? i.getBoundingClientRect() : null; return { yt: a.classList.contains('yt-thumb'), cw: Math.round(r.width), aw: Math.round(ar.width), ah: Math.round(ar.height), ax: Math.round(ar.left - r.left), at: Math.round(ar.top - r.top), iw: ir ? Math.round(ir.width) : 0, fit: i ? getComputedStyle(i).objectFit : '', src: i ? i.src.slice(0, 90) : '' }; })()")
+    print(y)
+    check(y['yt'] and y['aw'] == y['cw'] and y['ax'] == 0 and y['at'] == 0 and abs(y['ah'] - y['cw'] * 9 / 16) <= 2 and y['fit'] == 'cover', f'[{theme}] a YouTube thumbnail fills the card width 16:9 {y}')
+    await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(300)
+    await pg.screenshot(path=f'{shots}/hero-yt-{theme}.png')
     await pg.evaluate("__h.playing(false)"); await pg.wait_for_timeout(200)
     check((await pg.evaluate('__h.hero()'))['play'] == 'play', f'[{theme}] Play when it is paused')
     # a podcast
