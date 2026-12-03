@@ -8333,7 +8333,14 @@
     padding:76px var(--main-pad) 26px; background:var(--gc); color:#fff; }
   .gp-hero::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:0; }
   .gp-hero-icon{ position:absolute; right:-50px; top:-6px; width:250px; height:250px; transform:rotate(18deg); color:rgba(255,255,255,.16); pointer-events:none; }
-  .gp-hero-text{ position:relative; }
+  /* Build 788: the genre's photo (same one as its card) behind the header, under the same colour wash. */
+  .gp-hero.has-photo{ background:var(--gc) var(--gimg) center / cover no-repeat; }
+  .gp-hero.has-photo::before{ content:''; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(135deg, color-mix(in srgb, var(--gc) 70%, transparent) 0%, color-mix(in srgb, var(--gc) 14%, transparent) 85%),
+      linear-gradient(to top, rgba(0,0,0,.5), rgba(0,0,0,0) 65%); }
+  .gp-hero.has-photo .gp-hero-icon{ display:none; }
+  .gp-hero.has-photo .gp-title, .gp-hero.has-photo .gp-blurb, .gp-hero.has-photo .gp-eyebrow{ text-shadow:0 1px 8px rgba(0,0,0,.5); }
+  .gp-hero-text{ position:relative; z-index:1; }
   .gp-eyebrow{ font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:rgba(255,255,255,.86); }
   .gp-title{ margin:4px 0 0; font-size:44px; font-weight:800; line-height:1.02; letter-spacing:-.02em; }
   .gp-blurb{ margin-top:8px; font-size:14px; font-weight:500; line-height:1.4; color:rgba(255,255,255,.9); }
@@ -59057,6 +59064,7 @@
     var hero = document.createElement('div');
     hero.className = 'gp-hero';
     hero.style.setProperty('--gc', look.color);
+    genrePhotoApply(hero, g.tag);
     hero.innerHTML = genreIconSvg(g.tag, 'gp-hero-icon')
       + '<div class="gp-hero-text"><div class="gp-eyebrow">Genre</div><h1 class="gp-title"></h1><div class="gp-blurb"></div></div>';
     hero.querySelector('.gp-title').textContent = g.tag;

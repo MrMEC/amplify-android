@@ -10,7 +10,7 @@ os.makedirs(shots, exist_ok=True); shutil.rmtree(root, ignore_errors=True); os.m
 _src = open(os.path.join(os.path.dirname(__file__), '..', 'www', 'index.html')).read()
 _mark = '  var coverFlow = null;\n'
 assert _src.count(_mark) == 1
-open(root + '/index.html', 'w').write(_src.replace(_mark, _mark + 'window.__gp = function(g){ return genrePhotoId(g); };\n'))
+open(root + '/index.html', 'w').write(_src.replace(_mark, _mark + 'window.__gp = function(g){ return genrePhotoId(g); }; window.__sg = function(g){ searchByTag(g); };\n'))
 shutil.copytree(os.path.join(os.path.dirname(__file__), '..', 'www', 'fonts'), root + '/fonts')
 H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -70,6 +70,15 @@ async def main():
                       mk('gb-topcard has-photo'); mk('gb-topcard'); document.body.appendChild(row); window.__r=row; })()""")
                     d = await pg.evaluate("[getComputedStyle(__r.children[0].querySelector('.gb-topcard-icon')).display, getComputedStyle(__r.children[1].querySelector('.gb-topcard-icon')).display]")
                     check(d[0] == 'none' and d[1] != 'none', f'{T} top picks: icon hidden on a photo, shown as placeholder {d}')
+                if mode == 'photos':
+                    await pg.evaluate("__sg('Jazz')"); await pg.wait_for_timeout(2500)
+                    h = await pg.evaluate("(function(){ var e=document.querySelector('.gp-hero'); if(!e) return null; var cs=getComputedStyle(e), ic=e.querySelector('.gp-hero-icon'); return [e.classList.contains('has-photo'), cs.backgroundImage.slice(0,70), ic ? getComputedStyle(ic).display : 'noicon']; })()")
+                    check(h and h[0] and '9002884' in h[1] and h[2] == 'none', f'{T} genre page hero uses the Jazz photo {h}')
+                    await pg.screenshot(path=f'{shots}/genre-{theme}-hero.png')
+                if mode == 'offline':
+                    await pg.evaluate("__sg('Jazz')"); await pg.wait_for_timeout(2500)
+                    h = await pg.evaluate("(function(){ var e=document.querySelector('.gp-hero'); var ic=e && e.querySelector('.gp-hero-icon'); return e ? [e.classList.contains('has-photo'), ic ? getComputedStyle(ic).display : 'noicon'] : null; })()")
+                    check(h and not h[0] and h[1] != 'none', f'{T} offline hero keeps colour and icon {h}')
                 check(not errs, f'{T} no page errors {errs[:2]}')
                 await ctx.close()
         await b.close()
