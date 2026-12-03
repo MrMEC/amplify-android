@@ -14595,9 +14595,53 @@
     return String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').trim();
   }
+  // Build 790 (Mark): matching was exact (title === title), so a stray "- Remastered", a typo or
+  // "Vol. 1" turned a good result away. Titles now match when their keys are equal or close.
+  var CL_VERSION_WORDS = /\b(remaster(?:ed)?|deluxe|expanded|edition|anniversary|bonus|version|mono|stereo|reissue|special|explicit|clean|single|album|digital|original|mix)\b/i;
+  function clTitleKey(v){
+    var s = String(v || '').replace(/\s+[-\u2013\u2014:]\s+(.*)$/, function(m, rest){ return CL_VERSION_WORDS.test(rest) || /^\d{4}/.test(rest) ? '' : m; });
+    s = clNorm(s).replace(CL_VERSION_WORDS, ' ').replace(/\b(19|20)\d\d\b/g, ' ').replace(/\s+/g, ' ').trim();
+    return s;
+  }
+  function clLev(a, b){
+    if(a === b) return 0;
+    if(!a.length) return b.length;
+    if(!b.length) return a.length;
+    var prev = [], cur = [], i, j;
+    for(j = 0; j <= b.length; j++) prev[j] = j;
+    for(i = 1; i <= a.length; i++){
+      cur = [i];
+      for(j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function clTitleSame(a, b){
+    var x = clTitleKey(a), y = clTitleKey(b);
+    if(!x || !y) return false;
+    if(x === y) return true;
+    var xs = x.replace(/ /g, ''), ys = y.replace(/ /g, '');
+    if(xs === ys) return true;                                  // "mid night" / "midnight"
+    var longest = Math.max(xs.length, ys.length);
+    if(longest >= 6 && 1 - clLev(xs, ys) / longest >= 0.86) return true;   // a typo or two ("Chesnuts")
+    return false;
+  }
+  function clArtistKeys(v){
+    var s = String(v || '');
+    var keys = [clNorm(s), clNorm(sanitizeArtistName(s))];
+    s.split(/\s*(?:,|;|&|\band\b|\bwith\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|\/)\s*/i).forEach(function(p){ keys.push(clNorm(p)); });
+    return keys.filter(function(k, i){ return k && keys.indexOf(k) === i; });
+  }
   function clSameArtist(a, b){
-    a = clNorm(a); b = clNorm(b);
-    return !!a && !!b && (a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0);
+    if(/^(various|various artists|va)$/i.test(String(a || '').trim()) || /^(various|various artists|va)$/i.test(String(b || '').trim())) return true;
+    var ka = clArtistKeys(a), kb = clArtistKeys(b);
+    for(var i = 0; i < ka.length; i++) for(var j = 0; j < kb.length; j++){
+      var x = ka[i], y = kb[j];
+      if(x === y || x.indexOf(y + ' ') === 0 || y.indexOf(x + ' ') === 0) return true;
+      var longest = Math.max(x.length, y.length);
+      if(longest >= 6 && 1 - clLev(x, y) / longest >= 0.88) return true;
+    }
+    return false;
   }
   function clTitleCase(v){ return String(v || '').replace(/\b([a-z])/g, function(m){ return m.toUpperCase(); }); }
   function renderCleanupActions(list){
@@ -14803,19 +14847,42 @@
   function dzAlbumFor(a){
     var art = a.various ? '' : (sanitizeArtistName(a.artist) || a.artist);
     var t = sanitizeArtistName(a.album) || a.album;
-    var q = (art ? 'artist:' + dzQ(art) + ' ' : '') + 'album:' + dzQ(t);
+    var tPlain = String(a.album || '').replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/\s+[-\u2013\u2014:]\s+.*$/, '').trim() || t;
     function pick(d){
-      var want = clNorm(a.album);
-      return ((d && d.data) || []).filter(function(x){
-        return x && clNorm(x.title) === want && (a.various || clSameArtist(x.artist && x.artist.name, a.artist));
-      })[0] || null;
+      var list = ((d && d.data) || []).filter(function(x){
+        return x && clTitleSame(x.title, a.album) && (a.various || clSameArtist(x.artist && x.artist.name, a.artist));
+      });
+      // The one whose title is exactly ours first, then the earliest-listed.
+      list.sort(function(x, y){ return (clNorm(x.title) === clNorm(a.album) ? 0 : 1) - (clNorm(y.title) === clNorm(a.album) ? 0 : 1); });
+      return list[0] || null;
     }
-    return deezerAsk(DZ + 'search/album?limit=15&q=' + encodeURIComponent(q)).then(function(d){
-      var hit = pick(d);
-      if(hit || !art) return hit;
-      // A looser try: the words alone.
-      return deezerAsk(DZ + 'search/album?limit=15&q=' + encodeURIComponent(art + ' ' + t)).then(pick);
-    });
+    function ask(q){ return deezerAsk(DZ + 'search/album?limit=25&q=' + encodeURIComponent(q)).then(pick, function(){ return null; }); }
+    var tries = [];
+    tries.push((art ? 'artist:' + dzQ(art) + ' ' : '') + 'album:' + dzQ(t));                // the exact way
+    if(art) tries.push(art + ' ' + t);                                                      // the words alone
+    if(tPlain !== t) tries.push((art ? art + ' ' : '') + tPlain);                           // without "(Deluxe)" and the like
+    if(art) tries.push('album:' + dzQ(tPlain));                                             // the album alone, artist checked on the results
+    var i = 0;
+    function next(){
+      if(i >= tries.length) return Promise.resolve(null);
+      return ask(tries[i++]).then(function(h){ return h || next(); });
+    }
+    return next();
+  }
+  // Apple's catalogue as a second opinion (Build 790): it knows albums Deezer's search misses.
+  function itunesAlbumCover(a){
+    var art = a.various ? '' : (sanitizeArtistName(a.artist) || a.artist);
+    var term = (art ? art + ' ' : '') + (sanitizeArtistName(a.album) || a.album);
+    var url = ITUNES_BASE + '/search?media=music&entity=album&limit=15&country=US&term=' + encodeURIComponent(term);
+    return itunesPace(function(){ return itunesJsonpNow(url, 12000); }).then(function(d){
+      var hit = ((d && d.results) || []).filter(function(r){
+        return r && r.artworkUrl100 && clTitleSame(r.collectionName, a.album) && (a.various || clSameArtist(r.artistName, a.artist));
+      })[0];
+      if(!hit) return null;
+      var big = hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1000x1000bb.');
+      return { cover: big, thumb: hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/300x300bb.'), w: 1000, h: 1000,
+        label: 'New cover \u00b7 1000 \u00d7 1000' };
+    })['catch'](function(){ return null; });
   }
   function clLookupCover(a){
     var now = a._artSize ? Math.min(a._artSize.w, a._artSize.h) : 0;
@@ -14824,7 +14891,7 @@
       if(!hit || !hit.cover_xl || /\/images\/cover\/\//.test(hit.cover_xl)) return null;
       return { cover: hit.cover_xl, thumb: hit.cover_medium || hit.cover_xl, w: DZ_COVER, h: DZ_COVER,
         label: 'New cover · ' + DZ_COVER + ' × ' + DZ_COVER };
-    });
+    }, function(){ return null; }).then(function(r){ return r || itunesAlbumCover(a); });
   }
   function clLookupAlbum(a){
     var needYear = a.tracks.some(function(t){ return !String(t.year || '').trim(); });
@@ -14852,11 +14919,17 @@
     if(g.artist && !String(t.artist || '').trim()) title = g.title || title;
     var artist = String(t.artist || g.artist || folderArtist || '').trim();
     if(!title || !artist) return Promise.resolve(null);
-    var q = 'artist:' + dzQ(sanitizeArtistName(artist) || artist) + ' track:' + dzQ(title);
-    return deezerAsk(DZ + 'search/track?limit=25&q=' + encodeURIComponent(q)).then(function(d){
-      var hits = ((d && d.data) || []).filter(function(x){
-        return x && clNorm(x.title_short || x.title) === clNorm(title) && clSameArtist(x.artist && x.artist.name, artist);
+    var aq = sanitizeArtistName(artist) || artist, tq = String(title).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').trim() || title;
+    function search(q){ return deezerAsk(DZ + 'search/track?limit=40&q=' + encodeURIComponent(q)).then(function(d){ return (d && d.data) || []; }, function(){ return []; }); }
+    function good(list){
+      return list.filter(function(x){
+        return x && clTitleSame(x.title_short || x.title, title) && clSameArtist(x.artist && x.artist.name, artist);
       });
+    }
+    return search('artist:' + dzQ(aq) + ' track:' + dzQ(title)).then(function(l){
+      var h = good(l);
+      return h.length ? h : search(aq + ' ' + tq).then(good);
+    }).then(function(hits){
       if(!hits.length) return null;
       // The album named by the song's folder first, then a plain album over a compilation.
       hits.sort(function(x, y){
@@ -15039,18 +15112,27 @@
   function clLookupCompSong(t, compName){
     var title = String(t.name || '').trim(), artist = String(t.artist || '').trim();
     if(!title || !artist) return Promise.resolve(null);
-    var q = 'artist:' + dzQ(sanitizeArtistName(artist) || artist) + ' track:' + dzQ(title);
-    return deezerAsk(DZ + 'search/track?limit=40&q=' + encodeURIComponent(q)).then(function(d){
-      var seen = {}, hits = ((d && d.data) || []).filter(function(x){
+    var aq = sanitizeArtistName(artist) || artist, tq = String(title).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').trim() || title;
+    function search(q){ return deezerAsk(DZ + 'search/track?limit=50&q=' + encodeURIComponent(q)).then(function(d){ return (d && d.data) || []; }, function(){ return []; }); }
+    // The exact way first, then the plain words (a typo or a stray "(2011 Remaster)" in the tag defeats the exact one).
+    return search('artist:' + dzQ(aq) + ' track:' + dzQ(title)).then(function(a){
+      return a.length ? a : search(aq + ' ' + tq);
+    }).then(function(list){
+      var seen = {}, hits = list.filter(function(x){
         if(!x || !x.album || !x.album.id || seen[x.album.id]) return false;
         var al = x.album.title || '';
-        if(clNorm(x.title_short || x.title) !== clNorm(title) || !clSameArtist(x.artist && x.artist.name, artist)) return false;
-        if(clNorm(al) === clNorm(compName) || COMPILATION_RE.test(al) || POP_LIVE_RE.test(al) || POP_COVER_RE.test(al)) return false;
+        if(!clTitleSame(x.title_short || x.title, title) || !clSameArtist(x.artist && x.artist.name, artist)) return false;
+        // Not this compilation, and not a live, tribute or karaoke album.
+        if(clTitleSame(al, compName) || POP_LIVE_RE.test(al) || POP_COVER_RE.test(al)) return false;
         var cv = x.album.cover_xl || x.album.cover_big || '';
         if(!cv || /\/images\/cover\/\//.test(cv)) return false;
         seen[x.album.id] = 1;
         return true;
-      }).slice(0, 3);
+      });
+      // Build 790: another compilation is no longer a reason to say no; it only ranks behind a real album.
+      hits.forEach(function(h){ h._comp = COMPILATION_RE.test(h.album.title || '') ? 1 : 0; });
+      hits.sort(function(x, y){ return x._comp - y._comp; });
+      hits = hits.slice(0, 4);
       if(!hits.length) return null;
       return Promise.all(hits.map(function(h){
         return deezerAsk(DZ + 'track/' + h.id).then(function(f){
@@ -15058,10 +15140,10 @@
           return { h: h, date: /^\d{4}/.test(rd) && rd.slice(0, 4) !== '0000' ? rd : '9999' };
         }, function(){ return { h: h, date: '9999' }; });
       })).then(function(list){
-        list.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+        list.sort(function(a, b){ return (a.h._comp - b.h._comp) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
         var best = list[0], al = best.h.album, y = best.date === '9999' ? '' : best.date.slice(0, 4);
         return { album: al.title, year: y, cover: al.cover_xl || al.cover_big, thumb: al.cover_medium || al.cover_xl || al.cover_big,
-          label: '→ ' + al.title + (y ? ' (' + y + ')' : '') };
+          label: '\u2192 ' + al.title + (y ? ' (' + y + ')' : '') };
       });
     });
   }
