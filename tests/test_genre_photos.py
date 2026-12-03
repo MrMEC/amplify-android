@@ -7,7 +7,10 @@ from PIL import Image, ImageDraw
 PORT = 8815
 root = '/tmp/claude-0/t/srv_gphoto'; shots = '/tmp/claude-0/t/shots'
 os.makedirs(shots, exist_ok=True); shutil.rmtree(root, ignore_errors=True); os.makedirs(root)
-shutil.copy(os.path.join(os.path.dirname(__file__), '..', 'www', 'index.html'), root + '/index.html')
+_src = open(os.path.join(os.path.dirname(__file__), '..', 'www', 'index.html')).read()
+_mark = '  var coverFlow = null;\n'
+assert _src.count(_mark) == 1
+open(root + '/index.html', 'w').write(_src.replace(_mark, _mark + 'window.__gp = function(g){ return genrePhotoId(g); };\n'))
 shutil.copytree(os.path.join(os.path.dirname(__file__), '..', 'www', 'fonts'), root + '/fonts')
 H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -31,6 +34,7 @@ async def main():
                 T = f'[{mode} {theme}]'
                 ctx = await b.new_context(viewport={'width': 327, 'height': 709}, device_scale_factor=3, is_mobile=True, has_touch=True, color_scheme=theme)
                 await ctx.add_init_script(AUTO_NOTICE)
+                await ctx.add_init_script("localStorage.setItem('radioPlayerGenreOrder', JSON.stringify(['Acoustic','Alternative','Bass','Big Band','Britpop','Christmas','Zydeco Mix','Quirky Thing']));")
                 pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 async def route(r):
                     u = r.request.url
@@ -46,7 +50,7 @@ async def main():
                 icons = await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid .gb-grid > .gb-card .gb-card-icon')).filter(function(i){ return getComputedStyle(i).display !== 'none'; }).length")
                 if mode == 'photos':
                     check(n >= 18 and ph == n, f'{T} every genre card has a photo {ph}/{n}')
-                    check(icons == 0, f'{T} icons hidden on photo cards {icons}')
+                    check(icons == n, f'{T} every card keeps its icon {icons}/{n}')
                     bg = await pg.evaluate("getComputedStyle(document.querySelector('#stationsGrid .gb-grid > .gb-card.has-photo')).backgroundImage.slice(0, 60)")
                     check('pexels' in bg, f'{T} background is the photo {bg}')
                     await pg.evaluate("document.querySelector('#stationsGrid .gb-grid').scrollIntoView()"); await pg.wait_for_timeout(300)
@@ -56,6 +60,10 @@ async def main():
                 else:
                     check(n >= 18 and ph == 0 and icons == n, f'{T} offline: colour cards with icons {ph}/{n}, icons {icons}')
                     await pg.screenshot(path=f'{shots}/genre-offline.png')
+                if mode == 'photos' and theme == 'dark':
+                    ids = await pg.evaluate("['Acoustic','Alternative','Bass','Big Band','Britpop','Christmas','Zydeco Mix','Quirky Thing','Drum & Bass','Lofi Beats'].map(function(g){ return [g, __gp(g)]; })")
+                    check(all(i[1] for i in ids), f'{T} unlisted genres still get a photo {ids}')
+                    check(dict(ids)['Christmas'] == 1708601 and dict(ids)['Big Band'] == dict(ids)['Big Band'], f'{T} Christmas has its own')
                 check(not errs, f'{T} no page errors {errs[:2]}')
                 await ctx.close()
         await b.close()

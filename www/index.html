@@ -8309,7 +8309,8 @@
     background:linear-gradient(135deg, color-mix(in srgb, var(--gc) 62%, transparent) 0%, color-mix(in srgb, var(--gc) 10%, transparent) 78%),
       linear-gradient(to top, rgba(0,0,0,.42), rgba(0,0,0,0) 60%); }
   .gb-card.has-photo .gb-card-name{ z-index:1; text-shadow:0 1px 6px rgba(0,0,0,.5); }
-  .gb-card.has-photo .gb-card-icon{ display:none; }
+  .gb-card.has-photo .gb-card-icon{ z-index:1; color:rgba(255,255,255,.9); filter:drop-shadow(0 1px 4px rgba(0,0,0,.45)); }
+  .gb-topcard.has-photo .gb-topcard-icon{ z-index:1; }
   .gb-topcard.has-photo .gb-topcard-name, .gb-topcard.has-photo .gb-topcard-blurb{ text-shadow:0 1px 6px rgba(0,0,0,.5); }
   .gb-none{ grid-column:1/-1; margin:4px 0 0; font-size:14px; color:var(--text-dim); }
   body.genre-open #stationsGrid, body.genres-open #stationsGrid, #stationsGrid.search-browse{ row-gap:0; }
@@ -38077,15 +38078,46 @@
     return { color: GENRE_PALETTE[h % GENRE_PALETTE.length], blurb: 'Stations and songs', subs: [] };
   }
   // Build 785 (Mark): every genre card carries a photo (free Pexels stock photos, loaded from
-  // their image host) under one shared colour wash, so the grid reads as a set. Until a photo has
-  // loaded -- or offline, or for a genre with no photo -- the card keeps its colour and icon.
+  // their image host) under one shared colour wash, so the grid reads as a set. The genre's own
+  // icon stays in the corner, and is all there is (on the colour) until a photo loads or when offline.
   var GENRE_PHOTOS = { 'disney': 29157075, 'jazz': 9002884, '80s': 9245735, 'ambient': 20192377, 'spa': 3865773,
     'white noise': 1906932, 'chill': 31009525, 'classical': 7095726, 'electronic': 38097863, 'pop': 878998,
     'news': 3866816, 'rock': 16844637, 'talk': 27616685, 'reggae': 4612304, 'hip hop': 17286524,
     'country': 32288420, 'metal': 736355, 'blues': 1716580 };
   var genrePhotoOk = {};
+  // A genre with no photo of its own borrows the closest one (a family of styles shares a photo),
+  // and anything still unmatched takes one of a few general music photos, the same one every time.
+  var GENRE_PHOTO_ALIAS = [
+    [/christmas|holiday|xmas|winter/, 1708601],
+    [/acoustic|folk|singer|songwriter|unplugged|bluegrass|americana/, 1751731],
+    [/big band|swing|bebop|soul|motown|lounge|easy|standards|vocal/, 'jazz'],
+    [/punk|alternative|indie|brit|grunge|garage|emo|shoegaze|new wave|post|classic rock|hard rock|prog/, 'rock'],
+    [/bass|dubstep|house|techno|trance|dance|edm|club|drum|synth|disco|electro|idm|rave/, 'electronic'],
+    [/funk|r&b|rnb|rap|trap|urban|grime|beat|old school/, 'hip hop'],
+    [/lo-?fi|sleep|night|study|focus|mellow|downtempo/, 'chill'],
+    [/meditat|relax|massage|zen|yoga|wellness|healing|nature|rain|noise|calm/, 'spa'],
+    [/orchestr|opera|piano|baroque|choral|symphon|instrumental|film|score|soundtrack/, 'classical'],
+    [/latin|salsa|reggaeton|caribbean|ska|dub|island|world|afro|tropical/, 'reggae'],
+    [/country|western|honky|cowboy|nashville/, 'country'],
+    [/metal|hardcore|thrash|death|industrial|goth/, 'metal'],
+    [/60s|70s|90s|00s|retro|oldies|vintage|nostalg|throwback/, '80s'],
+    [/top ?40|hits|charts|k-?pop|j-?pop|teen|party/, 'pop'],
+    [/talk|comedy|podcast|sport|politic|radio|speech|interview/, 'talk'],
+    [/news|weather|traffic|business/, 'news'],
+    [/kids|family|children|cartoon|musical|theme park/, 'disney']
+  ];
+  var GENRE_PHOTO_POOL = [1105666, 553586, 1238941, 2263435, 1751731, 17286524];
+  function genrePhotoId(g){
+    var k = String(g || '').trim().toLowerCase();
+    if(GENRE_PHOTOS[k]) return GENRE_PHOTOS[k];
+    for(var i = 0; i < GENRE_PHOTO_ALIAS.length; i++){
+      if(GENRE_PHOTO_ALIAS[i][0].test(k)){ var t = GENRE_PHOTO_ALIAS[i][1]; return typeof t === 'number' ? t : GENRE_PHOTOS[t]; }
+    }
+    var h = 0; for(var j = 0; j < k.length; j++) h = (h * 31 + k.charCodeAt(j)) >>> 0;
+    return GENRE_PHOTO_POOL[h % GENRE_PHOTO_POOL.length];
+  }
   function genrePhotoUrl(g){
-    var id = GENRE_PHOTOS[String(g || '').trim().toLowerCase()];
+    var id = genrePhotoId(g);
     return id ? 'https://images.pexels.com/photos/' + id + '/pexels-photo-' + id + '.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=640&h=420' : '';
   }
   function genrePhotoApply(card, g){
