@@ -50,7 +50,7 @@ async def main():
                 icons = await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid .gb-grid > .gb-card .gb-card-icon')).filter(function(i){ return getComputedStyle(i).display !== 'none'; }).length")
                 if mode == 'photos':
                     check(n >= 18 and ph == n, f'{T} every genre card has a photo {ph}/{n}')
-                    check(icons == n, f'{T} every card keeps its icon {icons}/{n}')
+                    check(icons == 0, f'{T} photo cards hide icons {icons}/{n}')
                     bg = await pg.evaluate("getComputedStyle(document.querySelector('#stationsGrid .gb-grid > .gb-card.has-photo')).backgroundImage.slice(0, 60)")
                     check('pexels' in bg, f'{T} background is the photo {bg}')
                     await pg.evaluate("document.querySelector('#stationsGrid .gb-grid').scrollIntoView()"); await pg.wait_for_timeout(300)
