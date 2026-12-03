@@ -63747,12 +63747,24 @@
           carArtWanted[k] = { id: src.localId };
         }
       });
+      // Build 792 (Mark): a song with a cover of its own (a compilation's songs after Library Cleanup)
+      // shows it in the car, as on the phone, not the one cover the album's first song has.
+      var albumSig = {};
+      albums.forEach(function(al){ var src = artSourceForTracks(al.tracks); albumSig[al.key] = src && src.hasArt ? (src.artSig || '') : null; });
+      function carSongArt(t){
+        if(!t.hasArt || !t.artSig) return '';
+        var ak = albumKeyFor(t);
+        if(albumSig[ak] === undefined || albumSig[ak] === null || albumSig[ak] === t.artSig) return '';
+        var k = carArtKey('song|' + favKey(t) + '|' + t.artSig);
+        carArtWanted[k] = { id: t.localId };
+        return 'local:' + k;
+      }
       var tracks = {};
       playable.forEach(function(t){
         tracks[favKey(t)] = {
           title: t.name || t.fileName || 'Song', artist: t.artist || '', album: t.album || '',
           genre: t.genre || '', dur: t.duration || 0, uri: t.srcUri,
-          art: carCustomArt(favKey(t)) || albumArt[albumKeyFor(t)] || ''
+          art: carCustomArt(favKey(t)) || carSongArt(t) || albumArt[albumKeyFor(t)] || ''
         };
       });
       var songs = playable.slice().sort(byNameAsc).map(favKey);

@@ -260,6 +260,9 @@ async def run(scheme):
         songs = await pg.evaluate(SONGS)
         check(all(s[1] == '' and s[2] is None for s in songs), f'{T} the review is cleared after saving {songs}')
         await pg.screenshot(path=f'{shots}/comp-7-songs-after.png')
+        # Build 792: in the car, Echo (own cover) has its own picture; Foxtrot and Golf keep the album's
+        car = await pg.evaluate('js => __t.ev(js)', "(function(){ var l = window.__amplifyBuildCarLibrary(); var o = {}; Object.keys(l.tracks).forEach(function(k){ o[l.tracks[k].title] = l.tracks[k].art; }); return o; })()")
+        check(car.get('Echo', '').startswith('local:') and car.get('Echo') != car.get('Foxtrot') and car.get('Foxtrot') == car.get('Golf'), f'{T} car: Echo has its own art, the rest share the album\'s {car}')
         # a song's own cover by hand opens the cover dialog for that one song
         await pg.tap('#compSongsList .cl-item:nth-child(3)'); await pg.wait_for_timeout(400)
         dlg = await pg.evaluate("[document.getElementById('artUrlOverlay').classList.contains('open'), document.getElementById('artUrlTitle').textContent, document.getElementById('artToFilesChk').checked, document.getElementById('artToFilesLabel').textContent]")
