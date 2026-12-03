@@ -63740,7 +63740,9 @@
         if(custom){ albumArt[al.key] = custom; return; }
         var src = artSourceForTracks(al.tracks);
         if(src && src.hasArt){
-          var k = carArtKey(al.key);
+          // Build 791 (Mark): the cover's own signature is part of the key, so a cover changed in Library
+          // Cleanup gets a new file and a new address (the car keeps what it already has for an old one).
+          var k = carArtKey(al.key + '|' + (src.artSig || ''));
           albumArt[al.key] = 'local:' + k;
           carArtWanted[k] = { id: src.localId };
         }
