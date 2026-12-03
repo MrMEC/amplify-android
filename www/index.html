@@ -8303,6 +8303,14 @@
     text-align:left; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .gb-card-name{ position:absolute; left:14px; top:12px; right:46px; font-size:17px; font-weight:700; line-height:1.15; }
   .gb-card-icon{ position:absolute; right:-8px; bottom:-8px; width:64px; height:64px; transform:rotate(22deg); color:rgba(255,255,255,.92); pointer-events:none; }
+  /* Build 785: photo cards. One colour wash and one dark fade over every photo keeps them a set. */
+  .gb-card.has-photo, .gb-topcard.has-photo{ background:var(--gc) var(--gimg) center / cover no-repeat; }
+  .gb-card.has-photo::before, .gb-topcard.has-photo::before{ content:''; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(135deg, color-mix(in srgb, var(--gc) 62%, transparent) 0%, color-mix(in srgb, var(--gc) 10%, transparent) 78%),
+      linear-gradient(to top, rgba(0,0,0,.42), rgba(0,0,0,0) 60%); }
+  .gb-card.has-photo .gb-card-name{ z-index:1; text-shadow:0 1px 6px rgba(0,0,0,.5); }
+  .gb-card.has-photo .gb-card-icon{ display:none; }
+  .gb-topcard.has-photo .gb-topcard-name, .gb-topcard.has-photo .gb-topcard-blurb{ text-shadow:0 1px 6px rgba(0,0,0,.5); }
   .gb-none{ grid-column:1/-1; margin:4px 0 0; font-size:14px; color:var(--text-dim); }
   body.genre-open #stationsGrid, body.genres-open #stationsGrid, #stationsGrid.search-browse{ row-gap:0; }
   .gp-grid{ grid-column:1/-1; margin:0 0 24px; }
@@ -38068,6 +38076,28 @@
     var h = 0; for(var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
     return { color: GENRE_PALETTE[h % GENRE_PALETTE.length], blurb: 'Stations and songs', subs: [] };
   }
+  // Build 785 (Mark): every genre card carries a photo (free Pexels stock photos, loaded from
+  // their image host) under one shared colour wash, so the grid reads as a set. Until a photo has
+  // loaded -- or offline, or for a genre with no photo -- the card keeps its colour and icon.
+  var GENRE_PHOTOS = { 'disney': 29157075, 'jazz': 9002884, '80s': 9245735, 'ambient': 20192377, 'spa': 3865773,
+    'white noise': 1906932, 'chill': 31009525, 'classical': 7095726, 'electronic': 38097863, 'pop': 878998,
+    'news': 3866816, 'rock': 16844637, 'talk': 27616685, 'reggae': 4612304, 'hip hop': 17286524,
+    'country': 32288420, 'metal': 736355, 'blues': 1716580 };
+  var genrePhotoOk = {};
+  function genrePhotoUrl(g){
+    var id = GENRE_PHOTOS[String(g || '').trim().toLowerCase()];
+    return id ? 'https://images.pexels.com/photos/' + id + '/pexels-photo-' + id + '.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=640&h=420' : '';
+  }
+  function genrePhotoApply(card, g){
+    var url = genrePhotoUrl(g);
+    if(!url || genrePhotoOk[url] === false) return;
+    function on(){ card.style.setProperty('--gimg', 'url("' + url + '")'); card.classList.add('has-photo'); }
+    if(genrePhotoOk[url]){ on(); return; }
+    var im = new Image();
+    im.onload = function(){ genrePhotoOk[url] = true; on(); };
+    im.onerror = function(){ genrePhotoOk[url] = false; };
+    im.src = url;
+  }
   function genreIconSvg(g, cls){
     var body = GENRE_ICONS[String(g || '').trim().toLowerCase()] || '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>';
     return '<svg class="' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
@@ -38635,7 +38665,7 @@
       topRow = document.createElement('div'); topRow.className = 'gb-top';
       top.forEach(function(g){
         var look = genreLook(g), card = document.createElement('div');
-        card.className = 'gb-topcard'; card.style.setProperty('--gc', look.color);
+        card.className = 'gb-topcard'; card.style.setProperty('--gc', look.color); genrePhotoApply(card, g);
         card.setAttribute('role', 'button'); card.tabIndex = 0; card.setAttribute('aria-label', g);
         card.innerHTML = '<span class="gb-topcard-text"><span class="gb-topcard-name"></span><span class="gb-topcard-blurb"></span></span>'
           + genreIconSvg(g, 'gb-topcard-icon')
@@ -38662,7 +38692,7 @@
     var grid = document.createElement('div'); grid.className = 'gb-grid';
     var cards = genreDisplayOrder().map(function(g){
       var look = genreLook(g), card = document.createElement('button');
-      card.type = 'button'; card.className = 'gb-card'; card.style.setProperty('--gc', look.color); card.dataset.genre = g;
+      card.type = 'button'; card.className = 'gb-card'; card.style.setProperty('--gc', look.color); card.dataset.genre = g; genrePhotoApply(card, g);
       card.innerHTML = '<span class="gb-card-name"></span>' + genreIconSvg(g, 'gb-card-icon');
       card.querySelector('.gb-card-name').textContent = g;
       card.addEventListener('click', function(){ openG(g); });
@@ -40656,7 +40686,7 @@
     var more = document.createElement('div'); more.className = 'zen-more';
     ['White Noise', 'Spa', 'Ambient'].forEach(function(g){
       var look = genreLook(g), card = document.createElement('button');
-      card.type = 'button'; card.className = 'gb-card'; card.style.setProperty('--gc', look.color); card.dataset.genre = g;
+      card.type = 'button'; card.className = 'gb-card'; card.style.setProperty('--gc', look.color); card.dataset.genre = g; genrePhotoApply(card, g);
       card.innerHTML = '<span class="gb-card-name"></span>' + genreIconSvg(g, 'gb-card-icon');
       card.querySelector('.gb-card-name').textContent = g;
       card.addEventListener('click', function(){ openGenre(g); });

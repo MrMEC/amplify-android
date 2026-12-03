@@ -1,0 +1,63 @@
+"""Build 785: every genre card carries a photo under one shared colour wash; with no photo (offline) the card keeps its colour and icon.
+Run: python3 tests/test_genre_photos.py (screenshots in /tmp/claude-0/t/shots). Pexels is stubbed with generated pictures."""
+import sys as _nsys, os as _nos; _nsys.path.insert(0, _nos.path.dirname(_nos.path.abspath(__file__))); from notice_auto import AUTO_NOTICE
+import asyncio, os, io, shutil, threading, http.server, functools, random
+from playwright.async_api import async_playwright
+from PIL import Image, ImageDraw
+PORT = 8815
+root = '/tmp/claude-0/t/srv_gphoto'; shots = '/tmp/claude-0/t/shots'
+os.makedirs(shots, exist_ok=True); shutil.rmtree(root, ignore_errors=True); os.makedirs(root)
+shutil.copy(os.path.join(os.path.dirname(__file__), '..', 'www', 'index.html'), root + '/index.html')
+shutil.copytree(os.path.join(os.path.dirname(__file__), '..', 'www', 'fonts'), root + '/fonts')
+H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Q, directory=root))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+fails = []
+def check(c, m):
+    print(('PASS ' if c else 'FAIL ') + m)
+    if not c: fails.append(m)
+def fake(seed):
+    r = random.Random(seed); im = Image.new('RGB', (640, 420), (r.randint(40, 200), r.randint(40, 200), r.randint(40, 200)))
+    d = ImageDraw.Draw(im)
+    for _ in range(14): x, y = r.randint(0, 640), r.randint(0, 420); d.ellipse((x, y, x + r.randint(40, 200), y + r.randint(40, 200)), fill=(r.randint(0, 255), r.randint(0, 255), r.randint(0, 255)))
+    b = io.BytesIO(); im.save(b, 'JPEG'); return b.getvalue()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/opt/pw-browsers/chromium')
+        for mode in ('photos', 'offline'):
+            for theme in (('dark', 'light') if mode == 'photos' else ('dark',)):
+                T = f'[{mode} {theme}]'
+                ctx = await b.new_context(viewport={'width': 327, 'height': 709}, device_scale_factor=3, is_mobile=True, has_touch=True, color_scheme=theme)
+                await ctx.add_init_script(AUTO_NOTICE)
+                pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+                async def route(r):
+                    u = r.request.url
+                    if '127.0.0.1' in u: return await r.continue_()
+                    if 'images.pexels.com' in u and mode == 'photos':
+                        return await r.fulfill(status=200, content_type='image/jpeg', body=fake(u))
+                    return await r.abort()
+                await pg.route('**/*', route)
+                await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2500)
+                await pg.evaluate("document.querySelector('.mobile-nav-btn[data-nav=search]').click()"); await pg.wait_for_timeout(1500)
+                n = await pg.evaluate("document.querySelectorAll('#stationsGrid .gb-grid > .gb-card').length")
+                ph = await pg.evaluate("document.querySelectorAll('#stationsGrid .gb-grid > .gb-card.has-photo').length")
+                icons = await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid .gb-grid > .gb-card .gb-card-icon')).filter(function(i){ return getComputedStyle(i).display !== 'none'; }).length")
+                if mode == 'photos':
+                    check(n >= 18 and ph == n, f'{T} every genre card has a photo {ph}/{n}')
+                    check(icons == 0, f'{T} icons hidden on photo cards {icons}')
+                    bg = await pg.evaluate("getComputedStyle(document.querySelector('#stationsGrid .gb-grid > .gb-card.has-photo')).backgroundImage.slice(0, 60)")
+                    check('pexels' in bg, f'{T} background is the photo {bg}')
+                    await pg.evaluate("document.querySelector('#stationsGrid .gb-grid').scrollIntoView()"); await pg.wait_for_timeout(300)
+                    await pg.screenshot(path=f'{shots}/genre-{theme}-photos.png')
+                    await pg.evaluate("window.scrollBy(0, 480)"); await pg.wait_for_timeout(300)
+                    await pg.screenshot(path=f'{shots}/genre-{theme}-photos2.png')
+                else:
+                    check(n >= 18 and ph == 0 and icons == n, f'{T} offline: colour cards with icons {ph}/{n}, icons {icons}')
+                    await pg.screenshot(path=f'{shots}/genre-offline.png')
+                check(not errs, f'{T} no page errors {errs[:2]}')
+                await ctx.close()
+        await b.close()
+    print('ALL PASSED' if not fails else 'FAILS %d' % len(fails))
+asyncio.run(main())
