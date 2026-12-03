@@ -113,26 +113,18 @@ async def main():
             __t.apply(); })()""")
           await pg.wait_for_timeout(600)
           ROWS = "Array.from(document.querySelectorAll('#stationsGrid > .top-result-row')).map(function(r){ var tg=r.querySelector('.top-result-tag'); return [r.dataset.kind || 'x', (r.querySelector('.song-row-title, .tile-name')||{}).textContent, tg ? tg.textContent : '']; })"
-          info = await pg.evaluate("""(()=>{ var bar=document.querySelector('#searchTabs .search-scope'), r=bar.getBoundingClientRect(), tab=document.querySelector('#searchTabs .home-tab'), row=document.querySelector('#stationsGrid > .top-result-row').getBoundingClientRect();
-            return { barW: Math.round(r.width), tabShown: getComputedStyle(tab).display, segs: Array.from(bar.querySelectorAll('.search-seg-btn')).map(function(b){return b.textContent;}), meta: bar.querySelector('.search-scope-meta').textContent, rowL: Math.round(row.left), rowW: Math.round(row.width), cls: document.getElementById('searchTabs').className }; })()""")
-          check(info['tabShown'] == 'none' and info['segs'] == ['Everything', 'Library', 'Online'], f'{T} scope control instead of tabs {info}')
-          check(info['rowL'] <= 24 and info['rowW'] >= 280, f'{T} results are full width {info["rowL"], info["rowW"]}')
-          rows = await pg.evaluate(ROWS)
-          check(len(rows) >= 8 and all(r[2] for r in rows), f'{T} every row says where it comes from {rows}')
-          check(info['meta'].endswith('best matches first'), f'{T} count line: {info["meta"]}')
+          info = await pg.evaluate("""(()=>{ var tabs=document.querySelector('#searchTabs .search-cat-tabs'), rows=Array.from(document.querySelectorAll('#stationsGrid > .top-result-row')); var arts=rows.map(function(r){ var a=r.querySelector('.tile-art'), b=a.getBoundingClientRect(); return Math.round(b.width)+'x'+Math.round(b.height)+'@'+Math.round(b.left); }); var uniq=arts.filter(function(v,i){return arts.indexOf(v)===i;}); return { tabs: tabs ? Array.from(tabs.querySelectorAll('.home-tab')).length : 0, scrolls: tabs ? tabs.scrollWidth > tabs.clientWidth : false, ov: tabs ? getComputedStyle(tabs).overflowX : '', seg: !!document.querySelector('.search-seg'), tags: document.querySelectorAll('.top-result-tag').length, uniq: uniq, first: tabs.querySelector('.home-tab').getBoundingClientRect().left - tabs.getBoundingClientRect().left, meta: (document.querySelector('.search-scope-meta')||{}).textContent }; })()""")
+          check(info['tabs'] >= 6 and info['scrolls'] and info['ov'] in ('auto', 'scroll') and not info['seg'], f'{T} horizontally scrolling category tabs {info}')
+          check(info['first'] >= 0, f'{T} first tab not clipped {info["first"]}')
+          check(info['tags'] == 0, f'{T} no source labels on rows')
+          check(len(info['uniq']) == 1, f'{T} every cover the same size and left edge {info["uniq"]}')
+          check((info['meta'] or '').endswith('best matches first'), f'{T} count line {info["meta"]}')
           await pg.screenshot(path=f'{shots}/scope-{theme}-everything.png')
-
-          async def seg(label):
-              await pg.evaluate("(function(t){ Array.from(document.querySelectorAll('.search-seg-btn')).filter(function(b){ return b.textContent===t; })[0].click(); })('%s')" % label); await pg.wait_for_timeout(500)
-          await seg('Library')
-          rows = await pg.evaluate(ROWS)
-          check(rows and all(r[0] in ('songs', 'artists', 'albums', 'playlists') for r in rows), f'{T} My library: only library kinds {[r[0] for r in rows]}')
-          await pg.screenshot(path=f'{shots}/scope-{theme}-library.png')
-          await seg('Online')
-          rows = await pg.evaluate(ROWS)
-          check(rows and not any(r[0] in ('songs', 'artists', 'albums', 'playlists') for r in rows), f'{T} Online: no library kinds {[r[0] for r in rows]}')
-          await seg('Everything')
-
+          await pg.evaluate("document.querySelector('#searchTabs .search-cat-tabs .home-tab[data-group=archive]').click()"); await pg.wait_for_timeout(500)
+          st = await pg.evaluate("[__t.ss().tab, document.querySelectorAll('#stationsGrid .top-result-row, #stationsGrid .video-result-row').length > 0]")
+          check(st[0] == 'archive', f'{T} category tab opens that category {st}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-archive.png')
+          await pg.evaluate("document.querySelector('#searchTabs .search-cat-tabs .home-tab[data-group=top]').click()"); await pg.wait_for_timeout(500)
           # filter sheet
           await pg.tap('.search-filter-btn'); await pg.wait_for_timeout(400)
           sh = await pg.evaluate("""(()=>{ var o=document.getElementById('searchFilterOverlay'); return { open:o.classList.contains('open'), opts:Array.from(o.querySelectorAll('.search-filter-opt')).map(function(b){ return [b.querySelector('.search-filter-lb').textContent, b.querySelector('.search-filter-n').textContent, b.classList.contains('on')]; }), done:document.getElementById('searchFilterDone').textContent }; })()""")
