@@ -1,4 +1,5 @@
-"""Search revised (build 117): tapping the box opens the results page at once, results update
+"""Build 781: search on a phone held upright = scope control + Filter sheet + one ranked list (option B).
+OLD: Search revised (build 117): tapping the box opens the results page at once, results update
 as letters are typed (directories asked once typing pauses), a Top Results tab leads with the
 closest matches of every kind (artists, songs, albums, playlists, stations, TV channels,
 podcasts), Channels and Playlists tabs, recent searches on an empty box, Back returns to the
@@ -8,8 +9,8 @@ import sys as _nsys, os as _nos; _nsys.path.insert(0, _nos.path.dirname(_nos.pat
 import asyncio, os, json, threading, http.server, functools, shutil, subprocess
 from playwright.async_api import async_playwright
 
-PORT = 8811
-root = '/tmp/claude-0/t/srv_rail'
+PORT = 8813
+root = '/tmp/claude-0/t/srv_scope'
 shots = '/tmp/claude-0/t/shots'
 os.makedirs(shots, exist_ok=True)
 shutil.rmtree(root, ignore_errors=True)
@@ -90,6 +91,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/opt/pw-browsers/chromium')
         for theme in ('dark', 'light'):
+          T = f'[{theme}]'
           ctx = await b.new_context(viewport={'width': 327, 'height': 709}, device_scale_factor=3.3, is_mobile=True, has_touch=True, color_scheme=theme)
           await ctx.add_init_script(MOCK); await ctx.add_init_script(AUTO_NOTICE)
           await ctx.add_init_script("if(!sessionStorage.getItem('seeded')){ sessionStorage.setItem('seeded','1'); " + SEED + " }")
@@ -105,26 +107,69 @@ async def main():
           await pg.evaluate("document.querySelector('.mobile-nav-btn[data-nav=search]').click()"); await pg.wait_for_timeout(400)
           await pg.tap('#searchSheetInput'); await pg.keyboard.type('ray', delay=40); await pg.wait_for_timeout(1500); await pg.evaluate("document.activeElement.blur()"); await pg.wait_for_timeout(500)
           await pg.evaluate("""(function(){ var s=__t.ss();
-            s.archive=[1,2,3,4].map(function(i){return {id:'ia'+i,title:'Ray Charles Live in Concert 19'+(70+i),creator:'Ray Charles',mediatype:'movies',year:'19'+(70+i)};});
+            s.archive=[1,2,3,4,5,6,7,8,9].map(function(i){return {id:'ia'+i,title:'Ray Charles Live in Concert 19'+(70+i),creator:'Ray Charles',mediatype:'movies',year:'19'+(70+i)};});
             s.archivePending=false; s.archiveTotal=82;
-            s.musicVideos=[1,2].map(function(i){return {path:'/v'+i,title:'Raye - Escapism '+i,name:'Raye - Escapism '+i,artist:'Raye',id:'mv'+i};});
+            s.musicVideos=[1,2].map(function(i){return {src:'yt',name:'Raye - Escapism '+i,v:{id:'mv'+i,title:'Raye - Escapism '+i,artist:'Raye',still:''}};});
             __t.apply(); })()""")
           await pg.wait_for_timeout(600)
-          info = await pg.evaluate("""(()=>{ var t=document.getElementById('searchTabs'), r=t.getBoundingClientRect(), g=document.getElementById('stationsGrid').getBoundingClientRect(), n=document.getElementById('mobileNav').getBoundingClientRect();
-            return { tabs: Array.from(t.querySelectorAll('.home-tab')).map(function(b){return b.textContent;}), rail:[r.left,r.top,r.width,r.height], navTop:n.top, gridLeft:g.left, scrollH:t.scrollHeight, clientH:t.clientHeight, bodyCls: document.body.className }; })()""")
-          print(theme, json.dumps(info))
-          print('edges', await pg.evaluate("""(()=>{ var W=innerWidth, o={}; function mx(sel){ var m=0; document.querySelectorAll(sel).forEach(function(e){ var r=e.getBoundingClientRect(); if(r.width) m=Math.max(m,r.right); }); return m? Math.round((W-m)*10)/10 : null; }
-            o.W=W; o.grid=mx('#stationsGrid'); o.rows=mx('#stationsGrid > .song-row'); o.kebab=mx('#stationsGrid .row-more-btn'); o.chev=mx('#stationsGrid .top-result-chev');
-            var t=document.querySelector('#searchTabs .home-tab .st-lb'); o.railTextLeft=Math.round(t.getBoundingClientRect().left*10)/10; return o; })()"""))
-          print('tops', await pg.evaluate("""(()=>{ var t=document.querySelector('#searchTabs .home-tab'), r=t.getBoundingClientRect(), g=document.getElementById('stationsGrid'), k=Array.from(g.children).filter(function(e){return e.getBoundingClientRect().height>0;}).slice(0,3).map(function(e){var b=e.getBoundingClientRect(); return [e.className.slice(0,40), Math.round(b.top*10)/10, Math.round(b.height*10)/10];}); var cs=getComputedStyle(g); return {tab:[Math.round(r.top*10)/10, Math.round(r.height*10)/10], gridTop:Math.round(g.getBoundingClientRect().top*10)/10, padTop:cs.paddingTop, marginTop:cs.marginTop, kids:k}; })()"""))
-          await pg.screenshot(path=f'{shots}/rail-{theme}-top.png')
-          for tab in ('Songs', 'Stations', 'Archive', 'Podcasts'):
-            await pg.evaluate("(function(t){ Array.from(document.querySelectorAll('#searchTabs .home-tab')).filter(function(b){ return b.textContent.indexOf(t)===0; })[0].click(); })('%s')" % tab); await pg.wait_for_timeout(500)
-            if tab == 'Songs':
-              print('song row tops', await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid > .song-row')).map(function(r){var b=r.getBoundingClientRect();return [Math.round(b.top),Math.round(b.height)];})"), 'grid gap', await pg.evaluate("getComputedStyle(document.getElementById('stationsGrid')).rowGap"))
-            print('top@'+tab, await pg.evaluate("(()=>{var g=document.getElementById('stationsGrid'),k=Array.from(g.children).filter(function(e){return e.getBoundingClientRect().height>0;})[0];return [Math.round(document.querySelector('#searchTabs .home-tab').getBoundingClientRect().top), k&&Math.round(k.getBoundingClientRect().top*10)/10, k&&k.className.slice(0,30)];})()"))
-            await pg.screenshot(path=f'{shots}/rail-{theme}-{tab.lower()}.png')
-          print('errors', errs[:3])
+          ROWS = "Array.from(document.querySelectorAll('#stationsGrid > .top-result-row')).map(function(r){ var tg=r.querySelector('.top-result-tag'); return [r.dataset.kind || 'x', (r.querySelector('.song-row-title, .tile-name')||{}).textContent, tg ? tg.textContent : '']; })"
+          info = await pg.evaluate("""(()=>{ var bar=document.querySelector('#searchTabs .search-scope'), r=bar.getBoundingClientRect(), tab=document.querySelector('#searchTabs .home-tab'), row=document.querySelector('#stationsGrid > .top-result-row').getBoundingClientRect();
+            return { barW: Math.round(r.width), tabShown: getComputedStyle(tab).display, segs: Array.from(bar.querySelectorAll('.search-seg-btn')).map(function(b){return b.textContent;}), meta: bar.querySelector('.search-scope-meta').textContent, rowL: Math.round(row.left), rowW: Math.round(row.width), cls: document.getElementById('searchTabs').className }; })()""")
+          check(info['tabShown'] == 'none' and info['segs'] == ['Everything', 'Library', 'Online'], f'{T} scope control instead of tabs {info}')
+          check(info['rowL'] <= 24 and info['rowW'] >= 280, f'{T} results are full width {info["rowL"], info["rowW"]}')
+          rows = await pg.evaluate(ROWS)
+          check(len(rows) >= 8 and all(r[2] for r in rows), f'{T} every row says where it comes from {rows}')
+          check(info['meta'].endswith('best matches first'), f'{T} count line: {info["meta"]}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-everything.png')
+
+          async def seg(label):
+              await pg.evaluate("(function(t){ Array.from(document.querySelectorAll('.search-seg-btn')).filter(function(b){ return b.textContent===t; })[0].click(); })('%s')" % label); await pg.wait_for_timeout(500)
+          await seg('Library')
+          rows = await pg.evaluate(ROWS)
+          check(rows and all(r[0] in ('songs', 'artists', 'albums', 'playlists') for r in rows), f'{T} My library: only library kinds {[r[0] for r in rows]}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-library.png')
+          await seg('Online')
+          rows = await pg.evaluate(ROWS)
+          check(rows and not any(r[0] in ('songs', 'artists', 'albums', 'playlists') for r in rows), f'{T} Online: no library kinds {[r[0] for r in rows]}')
+          await seg('Everything')
+
+          # filter sheet
+          await pg.tap('.search-filter-btn'); await pg.wait_for_timeout(400)
+          sh = await pg.evaluate("""(()=>{ var o=document.getElementById('searchFilterOverlay'); return { open:o.classList.contains('open'), opts:Array.from(o.querySelectorAll('.search-filter-opt')).map(function(b){ return [b.querySelector('.search-filter-lb').textContent, b.querySelector('.search-filter-n').textContent, b.classList.contains('on')]; }), done:document.getElementById('searchFilterDone').textContent }; })()""")
+          check(sh['open'] and len(sh['opts']) >= 6 and all(o[2] for o in sh['opts']), f'{T} sheet lists the types, all on {sh}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-sheet.png')
+          await pg.tap('.search-filter-opt[data-type=songs]'); await pg.wait_for_timeout(500)
+          st = await pg.evaluate("[document.querySelector('.search-filter-opt[data-type=songs]').classList.contains('on'), document.querySelectorAll('.search-filter-opt.on').length, document.getElementById('searchFilterDone').textContent, __t.ss().tab]")
+          check(st[0] and st[1] == 1 and st[3] == 'songs', f'{T} one tap picks just that type {st}')
+          await pg.tap('.search-filter-opt[data-type=artists]'); await pg.wait_for_timeout(500)
+          st = await pg.evaluate("[document.querySelectorAll('.search-filter-opt.on').length, __t.ss().tab, document.querySelector('.search-filter-badge') && document.querySelector('.search-filter-badge').textContent]")
+          check(st[0] == 2 and st[1] == 'top' and st[2] == '2', f'{T} a second tap adds it: ranked list, badge 2 {st}')
+          await pg.tap('#searchFilterDone'); await pg.wait_for_timeout(300)
+          rows = await pg.evaluate(ROWS)
+          check(rows and all(r[0] in ('songs', 'artists') for r in rows), f'{T} only songs and artists now {[r[0] for r in rows]}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-filtered.png')
+          # a type with more than the list shows gets an All N line
+          await pg.evaluate("document.querySelector('.search-filter-btn').click()"); await pg.wait_for_timeout(300)
+          await pg.tap('#searchFilterAll'); await pg.wait_for_timeout(500)
+          sa = await pg.evaluate("Array.from(document.querySelectorAll('#stationsGrid .search-seeall')).map(function(b){ return b.textContent; })")
+          check(any('archive' in x.lower() for x in sa), f'{T} All N lines under the list {sa}')
+          await pg.evaluate("document.getElementById('searchFilterDone').click()")
+          await pg.tap('#stationsGrid .search-seeall'); await pg.wait_for_timeout(500)
+          st = await pg.evaluate("[__t.ss().tab, document.querySelector('.search-filter-badge') && document.querySelector('.search-filter-badge').textContent]")
+          check(st[0] != 'top' and st[1] == '1', f'{T} an All N line opens just that type {st}')
+          await pg.screenshot(path=f'{shots}/scope-{theme}-onetype.png')
+          check(not errs, f'{T} no page errors {errs[:2]}')
           await ctx.close()
+        # landscape keeps the tabs
+        ctx = await b.new_context(viewport={'width': 812, 'height': 375}, is_mobile=True, has_touch=True)
+        await ctx.add_init_script(MOCK); await ctx.add_init_script(AUTO_NOTICE)
+        pg = await ctx.new_page(); await pg.route('**/*', route)
+        await pg.goto(f'http://127.0.0.1:{PORT}/index.html'); await pg.wait_for_timeout(2000)
+        await pg.evaluate("document.querySelector('.mobile-nav-btn[data-nav=search]') && document.querySelector('.mobile-nav-btn[data-nav=search]').click()"); await pg.wait_for_timeout(400)
+        await pg.fill('#searchSheetInput', 'ray') if await pg.query_selector('#searchSheetInput') else None
+        await pg.wait_for_timeout(1500)
+        ls = await pg.evaluate("(()=>{ var t=document.querySelector('#searchTabs .home-tab'), sc=document.querySelector('#searchTabs .search-scope'); return [t ? getComputedStyle(t).display : null, sc ? getComputedStyle(sc).display : null]; })()")
+        check(ls[0] not in (None, 'none') and ls[1] == 'none', f'landscape keeps the row of tabs {ls}')
         await b.close()
+    print('ALL PASSED' if not fails else 'FAILS %d' % len(fails))
 asyncio.run(main())

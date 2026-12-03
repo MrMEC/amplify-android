@@ -1153,53 +1153,71 @@
   }
   /* Build 185: with the header slid away, the tabs ride up to the top of the screen. */
   @media (max-width: 900px){ body.hdr-autohide.hdr-stuck.search-view #searchTabs{ top:0; } }
-  /* Build 767 (Mark, option B): on a phone held upright the search tabs become a rail down
-     the left edge -- name and count in parentheses, left aligned, no icons (build 771; results' top edge lines up with the first tab, build 772) -- so every category shows at once instead of
-     scrolling sideways. Landscape and desktop keep the row of tabs. */
+  /* Build 781 (Mark, option B): on a phone held upright the search tabs give way to a scope control
+     (Everything / My library / Online) and a Filter button that opens the type sheet; the results
+     are one ranked list at full width, each row tagged with where it comes from. Landscape and
+     desktop keep the row of tabs. */
+  .search-scope, .top-result-tag{ display:none; }
   @media (max-width: 900px) and (orientation: portrait){
-    body.search-open.search-view.search-rail #searchTabs{
-      position:fixed; left:0; top:var(--search-sheet-h); bottom:var(--mnav-total, 0px); width:100px; z-index:40;
-      display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0;
-      margin:0; padding:0; overflow-x:hidden; overflow-y:auto; max-width:none;
-      background:var(--main-fill, var(--main-bg)); border-right:1px solid var(--border);
-      scrollbar-width:none; -ms-overflow-style:none;
-      box-shadow:3px 0 14px rgba(0,0,0,.35);
-      transition:transform .26s cubic-bezier(.4,0,.2,1), visibility 0s linear 0s;
+    body.search-open.search-view #searchTabs{ display:block; overflow:visible; }
+    body.search-open.search-view #searchTabs .home-tab{ display:none; }
+    body.search-open.search-view #searchTabs .search-scope{ display:block; }
+    .search-scope-row{ display:flex; gap:10px; align-items:center; }
+    .search-seg{
+      flex:1; min-width:0; display:flex; height:40px; padding:3px; box-sizing:border-box; border-radius:12px;
+      background:color-mix(in srgb, var(--text) 8%, transparent); border:1px solid var(--border);
     }
-    /* Build 780 (Mark): the rail slides out to the left and back. It lies over the results (covering
-       the cover art) instead of pushing them, so the list never moves; the handle on its edge
-       slides it. */
-    body.search-open.search-view.search-rail.search-rail-off #searchTabs{
-      transform:translateX(-100%); visibility:hidden; box-shadow:none;
-      transition:transform .26s cubic-bezier(.4,0,.2,1), visibility 0s linear .26s;
+    .search-seg-btn{
+      flex:1 1 auto; min-width:0; border:0; border-radius:9px; background:transparent; color:var(--text-dim);
+      font:inherit; font-size:12.5px; font-weight:600; white-space:nowrap; padding:0 3px; overflow:hidden; text-overflow:ellipsis;
     }
-    #searchRailToggle{ display:none; }
-    body.search-open.search-view.search-rail #searchRailToggle{
-      display:flex; align-items:center; justify-content:center; position:fixed; z-index:41;
-      left:100px; top:calc(var(--search-sheet-h) + 10px); width:22px; height:46px; padding:0;
-      border:1px solid var(--border); border-left:0; border-radius:0 12px 12px 0;
-      background:var(--main-fill, var(--main-bg)); color:var(--text-dim); cursor:pointer;
-      box-shadow:3px 0 10px rgba(0,0,0,.25); transition:left .26s cubic-bezier(.4,0,.2,1);
+    .search-seg-btn.active{ background:color-mix(in srgb, var(--text) 16%, transparent); color:var(--text); }
+    .search-filter-btn{
+      flex:none; display:flex; align-items:center; gap:5px; height:40px; padding:0 11px; border-radius:12px;
+      border:1px solid var(--border); background:transparent; color:var(--text); font:inherit; font-size:13px; font-weight:600;
     }
-    body.search-open.search-view.search-rail #searchRailToggle svg{ width:14px; height:14px; transition:transform .26s; }
-    body.search-open.search-view.search-rail.search-rail-off #searchRailToggle{ left:0; }
-    body.search-open.search-view.search-rail.search-rail-off #searchRailToggle svg{ transform:rotate(180deg); }
-    body.kb-open.search-open.search-view.search-rail #searchRailToggle{ display:none; }
-    body.search-open.search-view.search-rail #searchTabs::-webkit-scrollbar{ display:none; }
-    body.kb-open.search-open.search-view.search-rail #searchTabs{ bottom:0; }
-    body.search-open.search-view.search-rail #searchTabs .home-tab{
-      flex:none; display:flex; align-items:center; justify-content:flex-start;
-      padding:9px 8px 9px 10px; min-height:44px; border:0; border-right:3px solid transparent; border-radius:0;
-      background:none; color:var(--text-dim); text-align:left; text-transform:none; letter-spacing:0;
-      font-size:11.5px; font-weight:600; line-height:1.25; white-space:normal;
+    .search-filter-btn.on{ border-color:var(--accent); color:var(--accent); }
+    .search-filter-badge{
+      min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; background:var(--accent);
+      color:var(--accent-text); font-size:11px; display:inline-flex; align-items:center; justify-content:center;
     }
-    body.search-open.search-view.search-rail #searchTabs .home-tab.active{
-      background:color-mix(in srgb, var(--accent) 13%, transparent); border-right-color:var(--accent); color:var(--accent);
+    .search-scope-meta{ padding:10px 2px 0; font-size:12px; color:var(--text-dim); }
+    .top-result-tag{
+      display:block; flex:none; margin-left:8px; padding:2px 8px; border:1px solid var(--border); border-radius:9px;
+      font-size:10.5px; font-weight:600; color:var(--text-dim); white-space:nowrap;
     }
-    /* Name and count read as one line of text, "Stations (3)", wrapping between words. */
-    body.search-open.search-view.search-rail #searchTabs .st-lb{ display:block; text-wrap:balance; }
-    /* The results use the full width; the rail lies over their left edge when it is out. */
-    body.search-open.search-view.search-rail #stationsGrid{ margin-left:calc(10px - var(--main-pad)); margin-right:calc(10px - var(--main-pad)); margin-top:-12px; }
+    .search-seeall{
+      display:flex; align-items:center; justify-content:space-between; width:100%; box-sizing:border-box; margin:6px 0 2px;
+      padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:transparent;
+      color:var(--accent); font:inherit; font-size:13.5px; font-weight:600; text-align:left;
+    }
+  }
+  .search-filter-overlay{ display:none; position:fixed; inset:0; z-index:4500; background:rgba(0,0,0,.6); align-items:flex-end; }
+  .search-filter-overlay.open{ display:flex; }
+  .search-filter-sheet{
+    width:100%; box-sizing:border-box; max-height:86vh; overflow-y:auto; padding:10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius:22px 22px 0 0; background:var(--main-fill, var(--main-bg)); border-top:1px solid var(--border); color:var(--text);
+  }
+  .search-filter-grab{ width:40px; height:4px; border-radius:2px; background:var(--border); margin:0 auto 14px; }
+  .search-filter-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px; }
+  .search-filter-head h3{ margin:0; font-size:17px; font-weight:700; }
+  .search-filter-all{ border:0; background:none; color:var(--accent); font:inherit; font-size:13px; font-weight:600; padding:6px 0; }
+  .search-filter-grid{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+  .search-filter-opt{
+    display:flex; align-items:center; gap:10px; min-height:52px; padding:0 12px; border-radius:14px; box-sizing:border-box;
+    border:1.5px solid var(--border); background:transparent; color:var(--text); font:inherit; text-align:left;
+  }
+  .search-filter-opt.on{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .search-filter-box{
+    flex:none; width:20px; height:20px; border-radius:6px; border:1.5px solid var(--border); box-sizing:border-box;
+    display:flex; align-items:center; justify-content:center; color:var(--accent-text);
+  }
+  .search-filter-opt.on .search-filter-box{ background:var(--accent); border-color:var(--accent); }
+  .search-filter-lb{ flex:1; min-width:0; font-size:13.5px; font-weight:600; }
+  .search-filter-n{ font-size:12.5px; color:var(--text-dim); }
+  .search-filter-done{
+    width:100%; height:50px; margin-top:16px; border:0; border-radius:14px; background:var(--accent); color:var(--accent-text);
+    font:inherit; font-size:15px; font-weight:700;
   }
   /* Build 228: the Podcasts page's date headings stay at the top while their episodes scroll
      under them (phones), the next date pushing the last one away. They sit under the header,
@@ -57473,7 +57491,7 @@
     searchTabs.innerHTML = '';
     searchState = null;
     onSearchView = false;
-    document.body.classList.remove('search-view', 'search-rail');
+    document.body.classList.remove('search-view');
   }
 
   // ---------- query parsing and ranking ----------
@@ -57802,6 +57820,7 @@
     // group that does, in the declared order.
     var keep = searchState.tab && available.some(function(g){ return g.id === searchState.tab; });
     if(!keep) searchState.tab = available[0].id;
+    syncSearchTabFromFilter();
 
     renderSearchTabsRow(available);
     renderSearchTabContent();
@@ -57810,41 +57829,18 @@
   function hideSearchTabsRow(){
     searchTabs.style.display = 'none';
     searchTabs.innerHTML = '';
-    document.body.classList.remove('search-rail');
   }
 
-  // A tab's label with the count after it in parentheses ("Songs (52)"), in the row of tabs and in the rail.
+  // A tab's label with the count after it in parentheses ("Songs (52)").
   function fillSearchTab(btn, g, count){
     btn.setAttribute('aria-label', g.label + (count ? ', ' + count : ''));
     btn.innerHTML = '<span class="st-lb">' + g.label.replace(/&/g, '&amp;') + '<span class="st-ct">' + (count ? ' (' + count + ')' : '') + '</span></span>';
   }
 
-  // Build 780: the rail slides out of the way (remembered).
-  function setSearchRailOff(off){
-    document.body.classList.toggle('search-rail-off', !!off);
-    try{ localStorage.setItem('amplifySearchRailOff', off ? '1' : ''); }catch(e){}
-    var t = document.getElementById('searchRailToggle');
-    if(t){ t.setAttribute('aria-expanded', off ? 'false' : 'true'); t.setAttribute('aria-label', off ? 'Show categories' : 'Hide categories'); }
-  }
-  function ensureSearchRailToggle(){
-    var t = document.getElementById('searchRailToggle');
-    if(t) return;
-    t = document.createElement('button');
-    t.type = 'button';
-    t.id = 'searchRailToggle';
-    t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-    t.addEventListener('click', function(){ setSearchRailOff(!document.body.classList.contains('search-rail-off')); });
-    document.body.appendChild(t);
-    var off = false;
-    try{ off = localStorage.getItem('amplifySearchRailOff') === '1'; }catch(e){}
-    setSearchRailOff(off);
-  }
-
   function renderSearchTabsRow(available){
     searchTabs.innerHTML = '';
     searchTabs.style.display = '';
-    ensureSearchRailToggle();
-    document.body.classList.add('search-rail');
+    searchTabs.appendChild(buildSearchScopeBar());
     available.forEach(function(g){
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -57859,7 +57855,6 @@
         if(searchState === lastSearch) saveLastSearch();
         applySearchResults();
         window.scrollTo(0, 0);
-        if(window.matchMedia('(max-width: 900px) and (orientation: portrait)').matches) setSearchRailOff(true);   // build 780: picking a category slides the rail away
       });
       searchTabs.appendChild(btn);
     });
@@ -57886,6 +57881,7 @@
       }
       stationsGrid.classList.add('grid-songs');
       items.forEach(function(r){ stationsGrid.appendChild(buildTopResultRow(r)); });
+      if(searchStripMode()) appendSearchSeeAll(items);
       setResultCount(null);
       return;
     }
@@ -58269,9 +58265,201 @@
     { id: 'archive', take: 4, bias: 2, matchOnly: true, name: function(it){ return it.title; } }
   ];
   var TOP_MAX = 12;
+  // ---------- Search: scope and type filter (build 781, Mark's option B) ----------
+  // On a phone held upright the results are one ranked list. "Everything / My library / Online"
+  // narrows where they come from; the Filter sheet picks which types to show (one type = that
+  // type's own full list). searchState.types: null = every type, else the ids chosen.
+  var SEARCH_LIB_KINDS = ['songs', 'artists', 'albums', 'playlists'];
+  var SEARCH_KIND_TAG = { artists: 'Library', songs: 'Library', albums: 'Library', playlists: 'Playlist', stations: 'Radio',
+    channels: 'Live TV', podcasts: 'Podcast', archive: 'Archive.org', videos: 'Video', musicVideos: 'YouTube', audiobooks: 'Audiobook' };
+  var SEARCH_FLAT_TAKE = 6, SEARCH_FLAT_MAX = 60;
+  var searchScope = 'all';
+  function searchStripMode(){ return window.matchMedia('(max-width: 900px) and (orientation: portrait)').matches; }
+  function searchKindInScope(id){
+    var lib = SEARCH_LIB_KINDS.indexOf(id) !== -1;
+    return searchScope === 'all' || (searchScope === 'library' ? lib : !lib);
+  }
+  function searchTypeGroups(){
+    return SEARCH_GROUPS.filter(function(g){ return g.id !== 'top' && searchKindInScope(g.id) && searchGroupHasContent(g.id); });
+  }
+  function searchActiveTypes(){
+    var all = searchTypeGroups().map(function(g){ return g.id; }), st = searchState;
+    if(!st || !st.types) return all;
+    var sel = all.filter(function(id){ return st.types.indexOf(id) !== -1; });
+    return sel.length ? sel : all;
+  }
+  function searchPoolIds(){ return TOP_POOLS.map(function(p){ return p.id; }); }
+  // The types the list below the controls actually draws: several types go through the ranked
+  // list (which has no audiobooks pool), one type shows its own tab.
+  function searchActiveTotal(){
+    var types = searchActiveTypes(), pools = searchPoolIds(), n = 0;
+    types.forEach(function(id){ if(types.length === 1 || pools.indexOf(id) !== -1) n += searchGroupItems(id).length; });
+    return n;
+  }
+  // In this layout the tab is derived from the filter: one chosen type is that type's tab,
+  // anything else the ranked list. A tab set from elsewhere (restoring a saved search, a link
+  // to a type) becomes the filter.
+  function syncSearchTabFromFilter(){
+    var st = searchState;
+    if(!st || !searchStripMode()) return;
+    if(st.tab !== st._stripTab){
+      st.types = st.tab && st.tab !== 'top' && searchKindInScope(st.tab) ? [st.tab] : null;
+    }
+    var eff = searchActiveTypes();
+    st.tab = st.types && eff.length === 1 ? eff[0] : 'top';
+    st._stripTab = st.tab;
+  }
+  function stripRankedResults(){
+    var st = searchState, eff = searchActiveTypes();
+    var key = st.q + '|' + eff.join(',') + '|' + TOP_POOLS.map(function(p){ return (st[p.id] || []).length; }).join(',');
+    if(st._flat && st._flatKey === key) return st._flat;
+    var pq = parseSearchQuery(st.q), cand = [];
+    TOP_POOLS.forEach(function(pool){
+      if(eff.indexOf(pool.id) === -1) return;
+      var list = st[pool.id] || [];
+      if(pool.matchOnly) list = list.filter(function(item){ return nameMatchRank(pool.name(item), pq) < 4; });
+      list.slice(0, SEARCH_FLAT_TAKE).forEach(function(item, i){
+        var fav = (pool.id === 'stations' || pool.id === 'songs') && isFavorite(item);
+        cand.push({ kind: pool.id, item: item,
+          score: nameMatchRank(pool.name(item), pq) * 10 + pool.bias + i * 1.2 - (fav ? 1.5 : 0) });
+      });
+    });
+    cand.sort(function(a, b){ return a.score - b.score; });
+    st._flat = cand.slice(0, SEARCH_FLAT_MAX);
+    st._flatKey = key;
+    return st._flat;
+  }
+  // Under the list: one line for each type with more results than the list shows.
+  function appendSearchSeeAll(shown){
+    var counts = {};
+    shown.forEach(function(r){ counts[r.kind] = (counts[r.kind] || 0) + 1; });
+    searchActiveTypes().forEach(function(id){
+      var total = searchGroupItems(id).length;
+      if(!counts[id] || total <= counts[id]) return;
+      var g = SEARCH_GROUPS.filter(function(x){ return x.id === id; })[0];
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-seeall';
+      b.style.gridColumn = '1 / -1';
+      b.innerHTML = '<span></span>' + ROW_CHEVRON_SVG;
+      b.firstChild.textContent = 'All ' + total + ' ' + g.label.toLowerCase();
+      b.addEventListener('click', function(){ setSearchTypes([id]); window.scrollTo(0, 0); });
+      stationsGrid.appendChild(b);
+    });
+  }
+  function setSearchTypes(ids){
+    var st = searchState;
+    if(!st) return;
+    var all = searchTypeGroups().map(function(g){ return g.id; });
+    st.types = !ids || !ids.length || ids.length >= all.length ? null : ids.slice();
+    st.tab = st.types && st.types.length === 1 ? st.types[0] : 'top';
+    st._stripTab = st.tab;
+    applySearchResults();
+    if(document.getElementById('searchFilterOverlay') && document.getElementById('searchFilterOverlay').classList.contains('open')) renderSearchFilterSheet();
+  }
+  function buildSearchScopeBar(){
+    var st = searchState;
+    var bar = document.createElement('div');
+    bar.className = 'search-scope';
+    var row = document.createElement('div');
+    row.className = 'search-scope-row';
+    var seg = document.createElement('div');
+    seg.className = 'search-seg';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Where to search');
+    [['all', 'Everything'], ['library', 'Library'], ['online', 'Online']].forEach(function(o){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-seg-btn' + (searchScope === o[0] ? ' active' : '');
+      b.setAttribute('aria-pressed', searchScope === o[0] ? 'true' : 'false');
+      b.textContent = o[1];
+      b.addEventListener('click', function(){
+        if(searchScope === o[0] || !searchState) return;
+        searchScope = o[0];
+        searchState.types = null;
+        searchState.tab = 'top';
+        searchState._stripTab = 'top';
+        applySearchResults();
+        window.scrollTo(0, 0);
+      });
+      seg.appendChild(b);
+    });
+    var fb = document.createElement('button');
+    fb.type = 'button';
+    var n = st && st.types ? searchActiveTypes().length : 0;
+    fb.className = 'search-filter-btn' + (n ? ' on' : '');
+    fb.setAttribute('aria-label', n ? 'Filter by type, ' + n + ' chosen' : 'Filter by type');
+    fb.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>' + (n ? '<span class="search-filter-badge">' + n + '</span>' : '');
+    fb.addEventListener('click', openSearchFilterSheet);
+    row.appendChild(seg);
+    row.appendChild(fb);
+    bar.appendChild(row);
+    var meta = document.createElement('div');
+    meta.className = 'search-scope-meta';
+    var total = searchActiveTotal();
+    var pending = st && (st.pending || st.podcastsPending || st.archivePending);
+    meta.textContent = total + (total === 1 ? ' result' : ' results') + (pending ? ' so far' : '') + (st && st.tab === 'top' ? ', best matches first' : '');
+    bar.appendChild(meta);
+    return bar;
+  }
+  function openSearchFilterSheet(){
+    var ov = document.getElementById('searchFilterOverlay');
+    if(!ov){
+      ov = document.createElement('div');
+      ov.id = 'searchFilterOverlay';
+      ov.className = 'search-filter-overlay';
+      ov.innerHTML = '<div class="search-filter-sheet" role="dialog" aria-modal="true" aria-labelledby="searchFilterTitle"><div class="search-filter-grab"></div>' +
+        '<div class="search-filter-head"><h3 id="searchFilterTitle">Show</h3><button type="button" class="search-filter-all" id="searchFilterAll">Select all</button></div>' +
+        '<div class="search-filter-grid" id="searchFilterGrid"></div><button type="button" class="search-filter-done" id="searchFilterDone"></button></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e){ if(e.target === ov) closeSearchFilterSheet(); });
+      document.getElementById('searchFilterDone').addEventListener('click', closeSearchFilterSheet);
+      document.getElementById('searchFilterAll').addEventListener('click', function(){ setSearchTypes(null); });
+    }
+    renderSearchFilterSheet();
+    ov.classList.add('open');
+  }
+  function closeSearchFilterSheet(){
+    var ov = document.getElementById('searchFilterOverlay');
+    if(ov) ov.classList.remove('open');
+  }
+  function renderSearchFilterSheet(){
+    var grid = document.getElementById('searchFilterGrid');
+    if(!grid || !searchState) return;
+    var groups = searchTypeGroups(), active = searchActiveTypes(), st = searchState;
+    grid.innerHTML = '';
+    groups.forEach(function(g){
+      var on = active.indexOf(g.id) !== -1, b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-filter-opt' + (on ? ' on' : '');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.dataset.type = g.id;
+      b.innerHTML = '<span class="search-filter-box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (on ? 'M5 12.5l4.5 4.5L19 7' : '') + '"/></svg></span><span class="search-filter-lb"></span><span class="search-filter-n"></span>';
+      b.querySelector('.search-filter-lb').textContent = g.label;
+      b.querySelector('.search-filter-n').textContent = String(searchGroupItems(g.id).length);
+      b.addEventListener('click', function(){
+        // Everything shown: a tap picks just that type; after that taps add and take away.
+        var cur = st.types ? active.slice() : [];
+        var i = cur.indexOf(g.id);
+        if(i === -1) cur.push(g.id); else if(cur.length > 1) cur.splice(i, 1);
+        setSearchTypes(cur);
+      });
+      grid.appendChild(b);
+    });
+    var total = searchActiveTotal();
+    document.getElementById('searchFilterDone').textContent = 'Show ' + total + (total === 1 ? ' result' : ' results');
+    document.getElementById('searchFilterAll').style.visibility = st.types ? 'visible' : 'hidden';
+  }
+  try{
+    window.matchMedia('(max-width: 900px) and (orientation: portrait)').addEventListener('change', function(){
+      closeSearchFilterSheet();
+      if(searchState && onSearchView) applySearchResults();
+    });
+  }catch(e){}
   function topSearchResults(){
     var st = searchState;
     if(!st) return [];
+    if(searchStripMode()) return stripRankedResults();
     var key = st.q + '|' + TOP_POOLS.map(function(p){ return (st[p.id] || []).length; }).join(',');
     if(st._top && st._topKey === key) return st._top;
     var pq = parseSearchQuery(st.q), cand = [];
@@ -58291,7 +58479,18 @@
   }
   var TOP_KIND_LABEL = { artists: 'Artist', songs: 'Song', albums: 'Album', playlists: 'Playlist',
     stations: 'Station', channels: 'TV Channel', podcasts: 'Podcast' };
+  // Build 781: every row says where it comes from (shown on a phone held upright).
   function buildTopResultRow(r){
+    var row = buildTopResultRowRaw(r);
+    var tag = document.createElement('span');
+    tag.className = 'top-result-tag';
+    tag.textContent = SEARCH_KIND_TAG[r.kind] || '';
+    if(tag.textContent){
+      if(row.lastElementChild) row.insertBefore(tag, row.lastElementChild); else row.appendChild(tag);
+    }
+    return row;
+  }
+  function buildTopResultRowRaw(r){
     var item = r.item, kind = r.kind;
     if(kind === 'videos') return buildVideoResultRow(item, true);
     if(kind === 'archive'){ var iar = buildArchiveResultRow(item); iar.classList.add('top-result-row'); return iar; }
