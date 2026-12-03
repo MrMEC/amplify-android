@@ -64,6 +64,12 @@ async def main():
                     ids = await pg.evaluate("['Acoustic','Alternative','Bass','Big Band','Britpop','Christmas','Zydeco Mix','Quirky Thing','Drum & Bass','Lofi Beats'].map(function(g){ return [g, __gp(g)]; })")
                     check(all(i[1] for i in ids), f'{T} unlisted genres still get a photo {ids}')
                     check(dict(ids)['Christmas'] == 1708601 and dict(ids)['Big Band'] == dict(ids)['Big Band'], f'{T} Christmas has its own')
+                if mode == 'photos' and theme == 'dark':
+                    await pg.evaluate("""(function(){ var row=document.createElement('div'); row.className='gb-top';
+                      function mk(cls){ var c=document.createElement('div'); c.className=cls; var s=document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('class','gb-topcard-icon'); c.appendChild(s); row.appendChild(c); }
+                      mk('gb-topcard has-photo'); mk('gb-topcard'); document.body.appendChild(row); window.__r=row; })()""")
+                    d = await pg.evaluate("[getComputedStyle(__r.children[0].querySelector('.gb-topcard-icon')).display, getComputedStyle(__r.children[1].querySelector('.gb-topcard-icon')).display]")
+                    check(d[0] == 'none' and d[1] != 'none', f'{T} top picks: icon hidden on a photo, shown as placeholder {d}')
                 check(not errs, f'{T} no page errors {errs[:2]}')
                 await ctx.close()
         await b.close()
