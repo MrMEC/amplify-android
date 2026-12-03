@@ -140,7 +140,7 @@ async def main():
         check(len(calls['name']) <= 2 and calls['name'][-1:] == ['ray'], f"the directories are asked once typing pauses, not per letter {calls['name']}")
         s2 = await pg.evaluate(STATE)
         print(s2['tabs']); [print('  ', r) for r in s2['rows']]
-        check(s2['tabs'][0] == 'Top Results' and s2['active'] == 'Top Results', f"Top Results is the first tab and open {s2['tabs'][:2]}")
+        check(s2['tabs'][0] == 'Top' and s2['active'] == 'Top', f"Top Results is the first tab and open {s2['tabs'][:2]}")
         for lab in ('Stations', 'Artists', 'Albums', 'Songs', 'Podcasts', 'Channels', 'Playlists'):
             check(any(t.startswith(lab) for t in s2['tabs']), f'{lab} tab offered')
         kinds = [r[0] for r in s2['rows']]
@@ -246,7 +246,7 @@ async def main():
         check(await pg.evaluate("document.body.classList.contains('artist-open') && /Raye/.test(document.getElementById('artistHeroName').textContent)"), 'the artist row opens the artist page')
         await pg.evaluate("document.getElementById('detailBackBtn').click()"); await pg.wait_for_timeout(700)
         sb = await pg.evaluate(STATE)
-        check(sb['heading'] == 'Results for "ray"' and sb['active'] == 'Top Results' and len(sb['rows']) == len(s2['rows']), f"Back returns to the same results ({sb['heading']}, {sb['active']})")
+        check(sb['heading'] == 'Results for "ray"' and sb['active'] == 'Top' and len(sb['rows']) == len(s2['rows']), f"Back returns to the same results ({sb['heading']}, {sb['active']})")
         check(len(calls['name']) == n0, f'...without asking the directory again ({len(calls["name"]) - n0} requests)')
         check(await pg.evaluate("document.getElementById('searchSheetInput').value") == 'ray', 'the box still says ray')
 
