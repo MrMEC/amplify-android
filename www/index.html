@@ -1842,15 +1842,6 @@
     inset:9% 13% auto; height:47%; overflow:visible; background:none !important; -webkit-mask-image:none; mask-image:none; }
   .home-hero:not(.nph-flow):not(.nph-card):not(.nph-edit) .nph-slide.nph-logo .nph-art img{
     object-fit:contain; object-position:center; filter:drop-shadow(0 4px 10px rgba(0,0,0,.16)); }
-  /* Build 793 (Mark): a YouTube thumbnail fills the card's width (16:9, the black bars of the 4:3 file
-     cropped) instead of sitting inset like a logo. */
-  .home-hero:not(.nph-flow):not(.nph-card):not(.nph-edit) .nph-slide.nph-logo .nph-art.yt-thumb{
-    inset:0 0 auto 0; height:auto; aspect-ratio:16 / 9; overflow:hidden; background:#000 !important; }
-  .home-hero:not(.nph-flow):not(.nph-card):not(.nph-edit) .nph-slide.nph-logo .nph-art.yt-thumb img{
-    object-fit:cover; object-position:center; filter:none; }
-  .home-hero:not(.nph-flow):not(.nph-card):not(.nph-edit) .nph-slide.nph-logo:has(.nph-art.yt-thumb) .nph-media{
-    background:linear-gradient(to bottom, color-mix(in srgb, var(--nph-logo-c, #3b3e47) 70%, #2a2b30) 0%, color-mix(in srgb, var(--nph-logo-c, #2c2e35) 45%, #0b0c0f) 100%); }
-  .nph-art.yt-thumb img, .home-hero.nph-card .nph-art.channel-art.yt-thumb img{ object-fit:cover; }
   .nph-body{ position:relative; z-index:2; margin:0; padding:0 18px 18px;
     display:flex; align-items:flex-end; gap:14px; }
   .nph-text{ flex:1; min-width:0; text-shadow:0 1px 2px rgba(0,0,0,.35), 0 2px 14px rgba(0,0,0,.35); }
@@ -21299,9 +21290,12 @@
       var previous = container.querySelector('img');
       if(previous) previous.remove();
       if(softOK) container.classList.remove('art-soft');
-      // Build 793 (Mark): a YouTube thumbnail is a video frame, not a logo: it fills the card's width.
-      if(container.classList) container.classList.toggle('yt-thumb', /(^|\/\/)(i\d*\.)?ytimg\.com\/vi(_webp)?\//i.test(url));
+      // Builds 793-794 (Mark): a YouTube thumbnail is a video frame, not a logo. It is painted like any
+      // other cover (filling its box, in every look), with the black bars of the 4:3 file cropped off.
+      var ytf = /(^|\/\/)(i\d*\.)?ytimg\.com\/vi(_webp)?\//i.test(url);
+      if(container.classList){ container.classList.toggle('nph-ytf', ytf); if(ytf) container.classList.remove('channel-art'); }
       var img = document.createElement('img');
+      if(ytf && /\/(hq|sd|0|1|2|3)(default)?\.(jpg|webp)/i.test(url)) img.style.objectViewBox = 'inset(12.5% 0)';
       img.alt = '';
       img.referrerPolicy = 'no-referrer';
       img.onerror = function(){ img.remove(); if(softOK) container.classList.remove('art-soft'); };
@@ -62098,6 +62092,7 @@
       return;
     }
     renderStationArt(slide.querySelector('.nph-art'), item);
+    if(slide.querySelector('.nph-art.nph-ytf')) slide.classList.remove('nph-logo', 'nph-logo-pale', 'nph-logo-solid');
     // Flow shows the cover (and its reflection, drawn in .nph-mid); the blurred backdrop is Slides' only.
     if(slide.classList.contains('nph-logo') || (carouselCfg.mode === 'edit' && carouselCfg.frame)) heroLogoTint(slide);
     if(carouselCfg.mode === 'slides') renderStationArt(slide.querySelector('.nph-bg'), item);

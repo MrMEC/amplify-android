@@ -242,9 +242,13 @@ async def run(theme, b):
     await pg.screenshot(path=f'{shots}/hero-channel-{theme}.png')
     # Build 793 (Mark): a channel whose picture is a YouTube thumbnail shows it full width (16:9), not inset like a logo
     await pg.evaluate(f"__h.fake({json.dumps(dict(CHANNEL, name='80s Videos', url='https://tv.example/80s.m3u8', urlToResolve='https://tv.example/80s.m3u8', favicon='https://i.ytimg.com/vi/abc123/hqdefault.jpg'))})"); await pg.wait_for_timeout(1500)
-    y = await pg.evaluate("(function(){ var sl = Array.from(document.querySelectorAll('.nph-slide')).filter(function(x){ return x.querySelector('.nph-title').textContent === '80s Videos'; })[0], a = sl.querySelector('.nph-art'), i = a.querySelector('img'), r = sl.getBoundingClientRect(), ar = a.getBoundingClientRect(), ir = i ? i.getBoundingClientRect() : null; return { yt: a.classList.contains('yt-thumb'), cw: Math.round(r.width), aw: Math.round(ar.width), ah: Math.round(ar.height), ax: Math.round(ar.left - r.left), at: Math.round(ar.top - r.top), iw: ir ? Math.round(ir.width) : 0, fit: i ? getComputedStyle(i).objectFit : '', src: i ? i.src.slice(0, 90) : '' }; })()")
-    print(y)
-    check(y['yt'] and y['aw'] == y['cw'] and y['ax'] == 0 and y['at'] == 0 and abs(y['ah'] - y['cw'] * 9 / 16) <= 2 and y['fit'] == 'cover', f'[{theme}] a YouTube thumbnail fills the card width 16:9 {y}')
+    for mode in ({'mode': 'slides'}, {'mode': 'flow'}, {'mode': 'card', 'cardSize': 'm'}, {'mode': 'edit', 'cardSize': 'm', 'textPos': 'below'}, {'mode': 'edit', 'cardSize': 'm', 'textPos': 'below', 'frame': True}):
+        await pg.evaluate(f"window.ampCarouselSet({json.dumps(mode)})"); await pg.wait_for_timeout(900)
+        await pg.evaluate("(function(){ var sl = Array.from(document.querySelectorAll('.nph-slide')).filter(function(x){ return x.querySelector('.nph-title').textContent === '80s Videos'; })[0]; if(sl) sl.scrollIntoView({inline:'center', block:'nearest'}); window.scrollTo(0,0); })()"); await pg.wait_for_timeout(500)
+        y = await pg.evaluate("(function(){ var sl = Array.from(document.querySelectorAll('.nph-slide')).filter(function(x){ return x.querySelector('.nph-title').textContent === '80s Videos'; })[0]; var a = sl && sl.querySelector('.nph-art'); return { ytf: !!(a && a.classList.contains('nph-ytf')), logo: !!(sl && sl.classList.contains('nph-logo')) }; })()")
+        print(mode, y)
+        check(y['ytf'] and not y['logo'], f'[{theme}] {mode} a YouTube thumbnail is painted as a cover, not a logo {y}')
+        await pg.screenshot(path=f"{shots}/hero-yt-{mode['mode']}{'-f' if mode.get('frame') else ''}-{theme}.png")
     await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(300)
     await pg.screenshot(path=f'{shots}/hero-yt-{theme}.png')
     await pg.evaluate("__h.playing(false)"); await pg.wait_for_timeout(200)
