@@ -63295,6 +63295,11 @@
       return { t: 'show', cid: String(sh.collectionId), title: sh.collectionName || 'Podcast', sub: sh.artistName || '', art: secureUrl(sh.artworkUrl || '') };
     }
     function compact(list){ return list.filter(Boolean); }
+    // Mark: archive.org videos never show under the car's Continue Listening. A saved progress
+    // record has no archiveVideo flag, so the ia: guid with isVideo (or a video file) tells.
+    function iaVideoForCar(t){
+      return !!t && /^ia:/.test(String(t.guid || '')) && !!(t.archiveVideo || t.isVideo || VIDEO_EXT_RE.test(String(t.episodeUrl || '')));
+    }
     function stationCards(data){
       return dedupeByStreamUrl((data || []).map(stationToCardData).filter(function(s){ return !isBlacklisted(s); }));
     }
@@ -63332,10 +63337,12 @@
         ? plutoEnsureSession()['catch'](function(){ return null; }) : null;
       return Promise.all([
         getAllPodcastProgress()['catch'](function(){ return []; }),
-        loadContinueListening(20)['catch'](function(){ return []; }),
+        loadContinueListening(200)['catch'](function(){ return []; }),
         refreshNetLists(),
         plutoReady
       ]).then(function(r){
+        // Dropped before the cut to 20, so videos don't take episodes' places.
+        r[1] = (r[1] || []).filter(function(rec){ return !iaVideoForCar(rec); }).slice(0, 20);
         var prog = {};
         (r[0] || []).forEach(function(rec){ if(rec && rec.guid) prog[rec.guid] = rec; });
         var lists = {};
@@ -63455,7 +63462,7 @@
         lists.recentPlays = compact(recentStations.map(function(st){
           if(isPodcastTrack(st)){
             var pr = prog[st.guid];
-            if(pr && pr.completed) return null;
+            if(iaVideoForCar(st) || (pr && pr.completed)) return null;
             seenEp[st.guid] = true;
             return carEpisode(st, prog);
           }
