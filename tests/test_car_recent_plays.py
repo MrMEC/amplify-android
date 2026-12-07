@@ -42,6 +42,24 @@ async def main():
         check([g.split(':')[0] for g in got] == ['song', 'station', 'episode', 'song', 'station'], 'each plays as its kind')
         cont = await pg.evaluate("(window.__cat.lists['continue'] || []).map(function(x){ return x.t; })")
         check(all(t == 'episode' for t in cont), f"Podcasts' Continue Listening stays episodes only {cont}")
+        # Mark: archive.org videos stay out of both Continue Listening lists (in Recent or only in
+        # progress); archive.org songs and video podcasts stay.
+        IA = """(function(){
+            function ep(g, n, v, f){ return { type: 'podcast', guid: g, name: n, collectionName: 'C', episodeUrl: 'http://x.example/' + f, favicon: '', isVideo: v, archiveVideo: v && /^ia:/.test(g) }; }
+            var vid = ep('ia:film/film.mp4', 'IA Film', true, 'film.mp4'), song = ep('ia:alb/1.mp3', 'IA Song', false, '1.mp3'),
+                pod = ep('vp-1', 'Video Podcast', true, 'v.mp4'), gone = ep('ia:old/old.mp4', 'IA Old Film', true, 'old.mp4');
+            recentStations = [vid, song, pod]; saveRecent();
+            return Promise.all([vid, song, pod, gone].map(function(e){ return savePodcastProgress(e, 60, 600); })); })()"""
+        await pg.evaluate("c => __c.ev(c)", IA)
+        await pg.evaluate('window.__cat = null; __c.car()')
+        for _ in range(30):
+            await pg.wait_for_timeout(500)
+            if await pg.evaluate("JSON.stringify((window.__cat && window.__cat.lists.recentPlays) || []).indexOf('IA Song') >= 0"): break
+        for name in ('recentPlays', 'continue'):
+            titles = await pg.evaluate("n => ((window.__cat && window.__cat.lists[n]) || []).map(function(x){ return x.title; })", name)
+            print(name, titles)
+            check('IA Film' not in titles and 'IA Old Film' not in titles, f'{name}: no archive.org videos')
+            check('IA Song' in titles and 'Video Podcast' in titles, f'{name}: archive songs and video podcasts stay')
         check(not errs, f'no page errors {errs[:2]}')
         await b.close()
     print('ALL PASS' if not fails else f'FAILED {fails}')
