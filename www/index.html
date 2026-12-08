@@ -7673,6 +7673,18 @@
   .ia-kind{ max-width:100%; }
   .ia-kind .mv-seg-btn{ white-space:nowrap; }
   .ia-more-btn{ flex-shrink:0; align-self:center; }
+  /* Build 801: an album result's track count opens its tracks under the row. */
+  .song-row.archive-result-row{ flex-wrap:wrap; row-gap:2px; }
+  .ia-tracks-toggle{ align-self:flex-start; display:inline-flex; align-items:center; gap:4px; margin:0; padding:3px 12px 3px 0; min-height:28px; background:none; border:0; color:var(--accent); font:inherit; font-size:var(--fs-row-sub); font-weight:600; cursor:pointer; }
+  .ia-tracks-toggle svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; transition:transform .15s ease; }
+  .ia-tracks-toggle[aria-expanded="true"] svg{ transform:rotate(180deg); }
+  .ia-tracks{ flex:0 0 100%; min-width:0; display:flex; flex-direction:column; cursor:default; }
+  .ia-track{ display:flex; align-items:center; gap:14px; width:100%; min-height:44px; padding:6px 0; margin:0; background:none; border:0; border-radius:8px; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .ia-track-num{ flex:0 0 56px; text-align:center; color:var(--text-dim); font-size:var(--fs-row-sub); }
+  .ia-track-name{ flex:1; min-width:0; font-size:var(--fs-row-sub); font-weight:500; line-height:1.35; overflow-wrap:break-word; }
+  .ia-track-time{ flex-shrink:0; color:var(--text-dim); font-size:var(--fs-row-sub); padding-right:8px; }
+  .ia-track.playing .ia-track-name, .ia-track.playing .ia-track-num{ color:var(--accent); }
+  .ia-track.loading{ opacity:.5; }
   .ia-dl-badge{ display:none; flex-shrink:0; align-self:center; background:none; border:0; padding:0 2px; pointer-events:none; color:var(--accent); }
   .ia-dl-badge.working, .ia-dl-badge.done{ display:inline-flex; align-items:center; }
   /* Build 385: More Results under archive.org results. */
@@ -57242,9 +57254,12 @@
       if(opts && opts.noHistory) list.forEach(function(t){ t.iaNoHistory = true; });
       if(opts && opts.keep) list.forEach(function(t){ t.iaKeep = true; });
       if(!list.length){ archiveNothingNotice(meta, item, opts && opts.chUrl); return; }
-      if(list.length > 1) setQueue(list, list[0], item.title); else clearQueue();
-      playStation(list[0]);
-      openNowPlaying(list[0], true);
+      // Build 801: a track picked from an album's list starts there; the whole album is queued.
+      var first = list[0];
+      if(opts && opts.start) for(var i = 0; i < list.length; i++){ if(list[i].guid === opts.start){ first = list[i]; break; } }
+      if(list.length > 1) setQueue(list, first, item.title); else clearQueue();
+      playStation(first);
+      openNowPlaying(first, true);
     })['catch'](function(){
       if(row) row.classList.remove('loading');
       setStatus('Could not reach the Internet Archive.', true);
@@ -57588,6 +57603,105 @@
     if(top + h > floor) top = Math.max(8, r.top - h - 6);
     m.style.left = left + 'px'; m.style.top = top + 'px';
   }
+  // Build 801 (Mark): an audio result says whether it is an album or a single audio file, and an
+  // album opens to its tracks. The search can't tell which it is, so each audio row asks for the
+  // item's files as it comes near the screen (a few at a time, kept for the session).
+  var iaInfo = {}, iaInfoQueue = [], iaInfoBusy = 0, iaOpen = {};
+  function iaInfoNext(){
+    while(iaInfoBusy < 3 && iaInfoQueue.length) (function(job){
+      iaInfoBusy++;
+      extJson('https://archive.org/metadata/' + encodeURIComponent(job.item.id), { 'Accept': 'application/json' }).then(function(meta){
+        var list = archivePlayables(meta, job.item).filter(function(t){ return !t.isVideo; });
+        var info = iaInfo[job.item.id] = { tracks: list.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }) };
+        job.waiting.forEach(function(fn){ fn(info); });
+      })['catch'](function(){ delete iaInfo[job.item.id]; }).then(function(){ iaInfoBusy--; iaInfoNext(); });
+    })(iaInfoQueue.shift());
+  }
+  function iaInfoFor(item, fn){
+    var have = iaInfo[item.id];
+    if(have && have.tracks){ fn(have); return; }
+    if(have){ have.waiting.push(fn); return; }
+    var job = iaInfo[item.id] = { item: item, waiting: [fn] };
+    iaInfoQueue.push(job);
+    iaInfoNext();
+  }
+  var iaSeen = window.IntersectionObserver ? new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(!e.isIntersecting) return;
+      iaSeen.unobserve(e.target);
+      iaInfoFor(e.target._iaItem, e.target._iaFill);
+    });
+  }, { rootMargin: '400px 0px' }) : null;
+  function iaTrackTime(sec){
+    sec = Math.round(Number(sec) || 0);
+    if(sec <= 0) return '';
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function iaMarkTracks(st){
+    var key = st ? favKey(st) : '';
+    Array.prototype.forEach.call(document.querySelectorAll('.ia-track'), function(el){ el.classList.toggle('playing', el.dataset.key === key); });
+  }
+  function iaFillRow(row, item, sub, body, info){
+    var n = info.tracks.length;
+    if(!n || row.classList.contains('ia-filled')) return;
+    row.classList.add('ia-filled');
+    sub.textContent = [n > 1 ? 'Album' : 'Audio File', item.year, item.creator].filter(Boolean).join(' · ');
+    if(n < 2) return;
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ia-tracks-toggle';
+    toggle.innerHTML = '<span>' + n + ' Tracks</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>';
+    body.appendChild(toggle);
+    var list = null;
+    function show(open){
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      row.classList.toggle('ia-expanded', open);
+      if(!open){ if(list){ list.remove(); list = null; } return; }
+      if(list) return;
+      list = document.createElement('div');
+      list.className = 'ia-tracks';
+      list.addEventListener('click', function(e){ e.stopPropagation(); });
+      info.tracks.forEach(function(t, i){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ia-track';
+        b.dataset.key = favKey({ type: 'podcast', guid: t.guid });
+        var num = document.createElement('span'); num.className = 'ia-track-num'; num.textContent = i + 1;
+        var name = document.createElement('span'); name.className = 'ia-track-name'; name.textContent = t.name;
+        var time = document.createElement('span'); time.className = 'ia-track-time'; time.textContent = iaTrackTime(t.duration);
+        b.appendChild(num); b.appendChild(name); b.appendChild(time);
+        b.addEventListener('click', function(){ playArchiveItem(item, b, { noHistory: archiveSearchAll(), start: t.guid, list: (lastSearch && lastSearch.archive) || (searchState && searchState.archive) || [item] }); });
+        list.appendChild(b);
+      });
+      row.appendChild(list);
+      iaMarkTracks(currentStation);
+    }
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', function(e){ e.stopPropagation(); iaOpen[item.id] = !iaOpen[item.id]; show(!!iaOpen[item.id]); });
+    if(iaOpen[item.id]) show(true);
+  }
+  // Build 801 (Mark: upcoming album tracks weren't in the queue). A track of an archive.org album
+  // or an audiobook started on its own (Continue Listening, after reopening the app, a Favorite)
+  // gets the rest of the album queued behind it again.
+  function archiveRequeue(track){
+    var guid = String((track && track.guid) || '');
+    if(!/^(ia|gb):/.test(guid) || track.isVideo || track.archiveVideo || !track.episodeUrl) return;
+    var book = isAudiobookGuid(guid);
+    var id = book ? abIdFromGuid(guid) : guid.slice(3).split('/')[0];
+    var item = { id: id, title: track.collectionName || track.name, creator: track.artistName || '', video: false };
+    var ask = book ? abPlayables(item) : extJson('https://archive.org/metadata/' + encodeURIComponent(id), { 'Accept': 'application/json' }).then(function(meta){ return archivePlayables(meta, item); });
+    ask.then(function(list){
+      // Something else may be playing by now, or have brought its own queue.
+      if(!currentStation || favKey(currentStation) !== favKey(track) || playQueue.length || list.length < 2) return;
+      var at = indexOfTrack(list, track);
+      if(at < 0) return;
+      list.forEach(function(t){ if(track.iaNoHistory) t.iaNoHistory = true; if(track.iaKeep) t.iaKeep = true; });
+      list[at] = currentStation;
+      setQueue(list, currentStation, item.title);
+      if(nowPlayingScreen.style.display === 'flex') syncNpStepVisibility();
+    })['catch'](function(){});
+  }
   function buildArchiveResultRow(item){
     var row = document.createElement('div');
     row.className = 'tile song-row video-result-row archive-result-row';
@@ -57608,6 +57722,12 @@
     sub.textContent = [item.video ? 'Video' : 'Audio', item.year, item.creator].filter(Boolean).join(' · ');
     body.appendChild(sub);
     row.appendChild(body);
+    if(!item.video){
+      var fill = function(info){ iaFillRow(row, item, sub, body, info); };
+      if(iaInfo[item.id] && iaInfo[item.id].tracks) fill(iaInfo[item.id]);
+      else if(iaSeen){ row._iaItem = item; row._iaFill = fill; iaSeen.observe(row); }
+      else iaInfoFor(item, fill);
+    }
     // Build 386 (Mark): a More button: Play Next, Add to Queue, Download. Its label shows how
     // a download is going (the same .ia-dl painting as the arrow had).
     var more = document.createElement('button');
@@ -61240,6 +61360,8 @@
   function playPodcastEpisode(episode){
     if(!isQueueCurrent(episode)) clearQueue(); // on its own, an episode has no queue
     currentStation = episode;
+    // Build 801: an album track or book section on its own gets the rest of it queued.
+    if(!playQueue.length && !keepContextOnce) setTimeout(function(){ if(currentStation === episode && !playQueue.length) archiveRequeue(episode); }, 0);
     attemptInProgress = true;
     updatePlayerMeta(episode, 'Loading…');
     document.querySelectorAll('.tile, .row-item').forEach(function(el){
@@ -61632,6 +61754,7 @@
   }
 
   function updatePlayerMeta(station, sub, isErr){
+    iaMarkTracks(station);   // build 801: the playing track in an opened album result
     // A different track taking over (or failing) changes which page's pill is "playing".
     syncHeroPlayPills();
     playerBar.classList.remove('empty');
@@ -64190,6 +64313,8 @@
       streamGaveUp = false;
       clearQueue();
       currentStation = track;
+      // Build 801: an album track the car resumed on its own still gets the rest of the album.
+      if(!ev.hasNext && isPodcastTrack(track)) archiveRequeue(track);
       updatePlayerMeta(track, subtitleFor(track));
       setPlayingUI(!!ev.playWhenReady);
       document.querySelectorAll('.tile, .row-item').forEach(function(el){
