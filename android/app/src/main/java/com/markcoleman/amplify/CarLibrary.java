@@ -409,6 +409,12 @@ final class CarLibrary {
     if (str.startsWith("genre:")) {
       return folder(str, dec(str.substring(6)), null, null, null);
     }
+    if (str.startsWith(GENRE_SONGS)) {
+      return folder(str, "Songs", null, null, null);
+    }
+    if (str.startsWith(GENRE_STATIONS)) {
+      return folder(str, "Stations", null, null, null);
+    }
     if (str.startsWith("search:")) {
       return folder(str, dec(str.substring(7)), null, null, null);
     }
@@ -483,6 +489,11 @@ final class CarLibrary {
     }
     if ("home:featured".equals(str)) {
       return featuredGrid();
+    }
+    // Mark: a genre opens to its Songs and its Stations, each in a submenu of its own (Zen stays
+    // its list of sounds). Songs shows only while the library has some in the genre.
+    if (str.startsWith("genre:") && !"zen".equalsIgnoreCase(dec(str.substring(6)).trim())) {
+      return genreMenu(str.substring(6));
     }
     ArrayList arrayList = new ArrayList();
     String[] strArr = FIXED.get(str);
@@ -671,9 +682,12 @@ final class CarLibrary {
           }
           // An album, a playlist or the Songs list opens with a Shuffle row that plays all of it in
           // a random order.
-          if (playableCount > 1
-              && (str.startsWith("album:") || str.startsWith("pl:") || str.startsWith(MIX_PREFIX)
-                  || "lib:songs".equals(str))) {
+          // A genre's Songs and Stations always have it.
+          if ((playableCount > 1
+                  && (str.startsWith("album:") || str.startsWith("pl:") || str.startsWith(MIX_PREFIX)
+                      || "lib:songs".equals(str)))
+              || (playableCount > 0
+                  && (str.startsWith(GENRE_SONGS) || str.startsWith(GENRE_STATIONS)))) {
             arrayList.add(0, shuffleItem(str));
           }
           break;
@@ -744,7 +758,8 @@ final class CarLibrary {
             ? "Couldn't load this show's episodes."
             : str.startsWith("artist:")
                 ? "No songs or stations for this artist on the phone yet."
-                : str.startsWith("genre:")
+                : str.startsWith("genre:") || str.startsWith(GENRE_SONGS)
+                        || str.startsWith(GENRE_STATIONS)
                     ? "Nothing found for this genre right now."
                     : str.startsWith("search:")
                         ? "No results."
@@ -771,6 +786,12 @@ final class CarLibrary {
         return zenItems();
       }
       return genreItems(zg);
+    }
+    if (str.startsWith(GENRE_SONGS)) {
+      return genreSongs(dec(str.substring(GENRE_SONGS.length())), null);
+    }
+    if (str.startsWith(GENRE_STATIONS)) {
+      return genreStationItems(dec(str.substring(GENRE_STATIONS.length())), false);
     }
     if ("ab:popular".equals(str)) {
       return audiobookSearch("ab:popular", AB_BASE);
@@ -1291,8 +1312,29 @@ final class CarLibrary {
     return arrayList;
   }
 
+  static final String GENRE_SONGS = "gsongs:";
+  static final String GENRE_STATIONS = "gstations:";
+
+  /** A genre's page in the car: its Songs and Stations submenus. */
+  private List<MediaItem> genreMenu(String encoded) {
+    ArrayList<MediaItem> out = new ArrayList<>();
+    if (!genreSongs(dec(encoded), null).isEmpty()) {
+      out.add(folder(GENRE_SONGS + encoded, "Songs", null, null, null));
+    }
+    out.add(folder(GENRE_STATIONS + encoded, "Stations", null, null, null));
+    return out;
+  }
+
+  /** Both together, under headings: what a spoken "play jazz" plays. */
   private List<JSONObject> genreItems(String str) throws JSONException {
-    ArrayList arrayList = new ArrayList();
+    List<JSONObject> out = new ArrayList<>(genreSongs(str, "Songs"));
+    out.addAll(genreStationItems(str, true));
+    return out;
+  }
+
+  /** The library songs tagged with the genre. */
+  private List<JSONObject> genreSongs(String str, String group) {
+    ArrayList<JSONObject> arrayList = new ArrayList<>();
     String str2 = " " + norm(str) + " ";
     synchronized (this) {
       JSONArray jSONArrayOptJSONArray = this.library.optJSONArray("songs");
@@ -1303,12 +1345,18 @@ final class CarLibrary {
           if (jSONObjectOptJSONObject != null) {
             String strNorm = norm(jSONObjectOptJSONObject.optString("genre"));
             if (!strNorm.isEmpty() && (" " + strNorm + " ").contains(str2)) {
-              arrayList.add(songRef(strOptString, "Songs"));
+              arrayList.add(songRef(strOptString, group));
             }
           }
         }
       }
     }
+    return arrayList;
+  }
+
+  /** The genre's stations (and Disney's Park radio); headed: always under a "Stations" heading. */
+  private List<JSONObject> genreStationItems(String str, boolean headed) throws JSONException {
+    ArrayList<JSONObject> arrayList = new ArrayList<>();
     // Build 494 (Mark): the genre's stations in the order set on the phone's genre page, without
     // the ones taken out there; the Disney genre also lists Park radio (after the stations, as on
     // the phone), and a park station isn't repeated among the others.
@@ -1345,7 +1393,8 @@ final class CarLibrary {
       }
     }
     for (JSONObject st : applyGenrePrefs(stations, prefs)) {
-      arrayList.add(withGroup(st, "Stations"));
+      // With no Park radio to set apart, the Stations submenu needs no heading.
+      arrayList.add(headed || !park.isEmpty() ? withGroup(st, "Stations") : st);
     }
     for (JSONObject p : park) {
       arrayList.add(withGroup(p, "Park radio"));
