@@ -409,10 +409,10 @@ final class CarLibrary {
     if (str.startsWith("genre:")) {
       return folder(str, dec(str.substring(6)), null, null, null);
     }
-    if (str.startsWith(GENRE_SONGS)) {
+    if (str.startsWith(GENRE_SONGS) || SEASON_SONGS.equals(str)) {
       return folder(str, "Songs", null, null, null);
     }
-    if (str.startsWith(GENRE_STATIONS)) {
+    if (str.startsWith(GENRE_STATIONS) || SEASON_STATIONS.equals(str)) {
       return folder(str, "Stations", null, null, null);
     }
     if (str.startsWith("search:")) {
@@ -494,6 +494,11 @@ final class CarLibrary {
     // its list of sounds). Songs shows only while the library has some in the genre.
     if (str.startsWith("genre:") && !"zen".equalsIgnoreCase(dec(str.substring(6)).trim())) {
       return genreMenu(str.substring(6));
+    }
+    // The season's page (Featured > Christmas) is laid out the same way.
+    if ("feat:season".equals(str)) {
+      List<MediaItem> menu = seasonMenu();
+      if (!menu.isEmpty()) return menu;
     }
     ArrayList arrayList = new ArrayList();
     String[] strArr = FIXED.get(str);
@@ -687,7 +692,8 @@ final class CarLibrary {
                   && (str.startsWith("album:") || str.startsWith("pl:") || str.startsWith(MIX_PREFIX)
                       || "lib:songs".equals(str)))
               || (playableCount > 0
-                  && (str.startsWith(GENRE_SONGS) || str.startsWith(GENRE_STATIONS)))) {
+                  && (str.startsWith(GENRE_SONGS) || str.startsWith(GENRE_STATIONS)
+                      || str.startsWith("feat:season:")))) {
             arrayList.add(0, shuffleItem(str));
           }
           break;
@@ -786,6 +792,12 @@ final class CarLibrary {
         return zenItems();
       }
       return genreItems(zg);
+    }
+    if (SEASON_SONGS.equals(str)) {
+      return seasonItems("song");
+    }
+    if (SEASON_STATIONS.equals(str)) {
+      return seasonItems("station");
     }
     if (str.startsWith(GENRE_SONGS)) {
       return genreSongs(dec(str.substring(GENRE_SONGS.length())), null);
@@ -1322,6 +1334,30 @@ final class CarLibrary {
       out.add(folder(GENRE_SONGS + encoded, "Songs", null, null, null));
     }
     out.add(folder(GENRE_STATIONS + encoded, "Stations", null, null, null));
+    return out;
+  }
+
+  static final String SEASON_SONGS = "feat:season:songs";
+  static final String SEASON_STATIONS = "feat:season:stations";
+
+  /** The season's Songs and Stations submenus (only the ones with something in them). */
+  private List<MediaItem> seasonMenu() throws JSONException {
+    ArrayList<MediaItem> out = new ArrayList<>();
+    if (!seasonItems("song").isEmpty()) {
+      out.add(folder(SEASON_SONGS, "Songs", null, null, null));
+    }
+    if (!seasonItems("station").isEmpty()) {
+      out.add(folder(SEASON_STATIONS, "Stations", null, null, null));
+    }
+    return out;
+  }
+
+  /** The season's songs or its stations, without the heading the combined list has. */
+  private List<JSONObject> seasonItems(String type) throws JSONException {
+    ArrayList<JSONObject> out = new ArrayList<>();
+    for (JSONObject e : listItems("feat:season")) {
+      if (type.equals(e.optString("t"))) out.add(withGroup(e, null));
+    }
     return out;
   }
 
