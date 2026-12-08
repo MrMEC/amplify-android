@@ -283,6 +283,14 @@ public class PlaybackService extends MediaLibraryService {
             .build();
     SkipAwarePlayer skipAwarePlayer = new SkipAwarePlayer(this.exo);
     this.player = skipAwarePlayer;
+    try {
+      ContextCompat.registerReceiver(
+          this,
+          this.carReceiver,
+          new android.content.IntentFilter(CarPrivacy.CONNECTION_CHANGED),
+          ContextCompat.RECEIVER_EXPORTED);
+    } catch (RuntimeException ignored) {
+    }
     skipAwarePlayer.setOnPodcastChanged(
         () -> {
           this.updateButtons();
@@ -318,6 +326,32 @@ public class PlaybackService extends MediaLibraryService {
     instance = this;
   }
 
+  private final android.content.BroadcastReceiver carReceiver =
+      new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context c, Intent i) {
+          dropPrivateForCar();
+        }
+      };
+
+  /**
+   * The car is connected and what the phone has loaded was started in Privacy mode: it comes off
+   * the player, and the car gets the last thing played outside Privacy mode instead.
+   */
+  void dropPrivateForCar() {
+    this.main.post(
+        () -> {
+          if (!CarPrivacy.privateItem || this.exo == null || this.player == null) return;
+          if (this.player.isNativeMode() || !CarPrivacy.carConnected(this)) return;
+          CarPrivacy.privateItem = false;
+          this.exo.stop();
+          this.exo.clearMediaItems();
+          AmplifyPlayerPlugin p = AmplifyPlayerPlugin.instance;
+          if (p != null) p.notifyPrivateCar();
+          restoreLastPlayed();
+        });
+  }
+
   @Nullable
   @Override
   public MediaLibrarySession onGetSession(MediaSession.ControllerInfo controllerInfo) {
@@ -349,6 +383,7 @@ public class PlaybackService extends MediaLibraryService {
   }
 
   void rememberLastPlayed(String str, String str2, long j) {
+    if (CarPrivacy.isOn(this)) return;   // nothing is kept for the car in Privacy mode
     try {
       JSONObject resume = readResume();
       JSONObject jSONObject = new JSONObject();
@@ -376,6 +411,7 @@ public class PlaybackService extends MediaLibraryService {
   }
 
   void rememberPageItem(String str, JSONArray jSONArray, long j, String str2) {
+    if (CarPrivacy.isOn(this)) return;
     try {
       JSONObject jSONObject = new JSONObject(str);
       JSONObject resume = readResume();
@@ -1041,6 +1077,10 @@ public class PlaybackService extends MediaLibraryService {
   @Override // androidx.media3.session.MediaSessionService, android.app.Service
   public void onDestroy() {
     instance = null;
+    try {
+      unregisterReceiver(this.carReceiver);
+    } catch (RuntimeException ignored) {
+    }
     sleep.cancel();
     this.main.removeCallbacks(this.progressTick);
     this.main.removeCallbacks(this.historyTick);
@@ -1067,6 +1107,7 @@ public class PlaybackService extends MediaLibraryService {
   private void saveCarProgress() {
     main.removeCallbacks(progressTick);
     if (exo == null || player == null || !player.isNativeMode()) return;
+    if (CarPrivacy.isOn(this)) return;
     MediaItem item = exo.getCurrentMediaItem();
     if (item != null && item.mediaMetadata.extras != null) {
       Bundle ex = item.mediaMetadata.extras;
@@ -1110,7 +1151,7 @@ public class PlaybackService extends MediaLibraryService {
       this.historyHeardMs += HISTORY_STEP_MS;
     }
     if (this.historyHeardMs >= this.historyNeedMs) {
-      CarHistory.add(this, string);
+      if (!CarPrivacy.isOn(this)) CarHistory.add(this, string);
       if (!string.contains("\"t\":\"station\"")) {
         this.historyPending = null;
         return;
@@ -1299,6 +1340,7 @@ public class PlaybackService extends MediaLibraryService {
       // The car (or any other browser) connecting: bring its podcast lists up to date.
       if (!getPackageName().equals(controllerInfo.getPackageName())) {
         PlaybackService.this.maybeRefreshLatest();
+        PlaybackService.this.dropPrivateForCar();
       }
       return new MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
           .setAvailableSessionCommands(

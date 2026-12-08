@@ -11700,6 +11700,7 @@
       if(!wanted()) return;
       self._sent = true;
       var args = { id: id, url: url, play: !self._paused, start: self._startAt || 0, rate: self._rate, volume: self._muted ? 0 : self._vol };
+      try{ args.priv = !!(window.AmplifyItemPrivate && window.AmplifyItemPrivate()); }catch(e){}
       // Extra options for this one load (a video's subtitle files, subtitles on or off).
       var extra = self._loadExtra; self._loadExtra = null;
       // A channel's captions (CC) stay off once turned off (build 162); a video of your own
@@ -13681,18 +13682,58 @@
   // (videos, channels, music videos); a video's place in it isn't kept either.
   var PRIVACY_KEY = 'radioPlayerPrivacy';
   function privacyOn(){ try{ return localStorage.getItem(PRIVACY_KEY) === 'on'; }catch(e){ return false; } }
+  // Nothing played in Privacy mode appears or plays on Android Auto (Mark). What was started in it
+  // stays private after it is turned off (kept in memory only), until it is started again.
+  var privatePlayed = {};
+  function itemPrivate(st){
+    if(privacyOn()) return true;
+    if(!st) return false;
+    try{ return !!privatePlayed[favKey(st)]; }catch(e){ return false; }
+  }
+  function privacyNative(){
+    var Cap = window.Capacitor, P = Cap && Cap.Plugins && Cap.Plugins.AmplifyPlayer;
+    return P && typeof P.setPrivacy === 'function' ? P : null;
+  }
   // Build 626 (Mark): Privacy can also be switched from the header: a long press on the profile button
   // turns it on and shows an eye (primary colour) beside it; tapping the eye, or a second long
   // press, turns it off. Settings > Privacy stays in step.
   function privacySet(on){
     try{ localStorage.setItem(PRIVACY_KEY, on ? 'on' : 'off'); }catch(e){}
+    var NP = privacyNative(); if(NP) NP.setPrivacy({ on: !!on })['catch'](function(){});
     var sel = document.getElementById('privacySelect');
     if(sel) sel.value = on ? 'on' : 'off';
     document.body.classList.toggle('privacy-on', !!on);
     try{ if(onVideoView) rerenderVideoKeepingScroll(); refreshChannelGrids(); }catch(e){}
     try{ renderNpHero(); }catch(e){}
   }
+  // The car is connected: something started in Privacy mode is stopped on the phone too.
+  var privateCarSaid = 0;
+  function privateCarStop(){
+    try{ stopPlayback(); }catch(e){}
+    Array.prototype.forEach.call(document.querySelectorAll('iframe[src*="youtube.com/embed"]'), function(f){ f.src = 'about:blank'; });
+    if(Date.now() - privateCarSaid < 4000) return;
+    privateCarSaid = Date.now();
+    showNotice({ title: 'Not played in the car', message: 'Anything played in Privacy mode stays off Android Auto. Turn Privacy mode off to play it while connected.' });
+  }
   (function(){
+    var NP = privacyNative();
+    if(NP){
+      NP.setPrivacy({ on: privacyOn() })['catch'](function(){});
+      if(typeof NP.addListener === 'function') NP.addListener('privatecar', privateCarStop);
+      // YouTube plays in the page, not through the phone's player, so it is checked here.
+      new MutationObserver(function(muts){
+        if(!privacyOn()) return;
+        var yt = muts.some(function(m){
+          var list = m.type === 'attributes' ? [m.target] : Array.prototype.slice.call(m.addedNodes);
+          return list.some(function(n){
+            if(!n || n.nodeType !== 1) return false;
+            var f = n.tagName === 'IFRAME' ? n : n.querySelector && n.querySelector('iframe');
+            return !!f && /youtube\.com\/embed/.test(f.getAttribute('src') || '');
+          });
+        });
+        if(yt) NP.setPrivacy({})['then'](function(r){ if(r && r.car) privateCarStop(); })['catch'](function(){});
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    }
     var sel = document.getElementById('privacySelect');
     document.body.classList.toggle('privacy-on', privacyOn());
     if(sel){
@@ -21657,7 +21698,7 @@
     return '';
   }
   function recordArtistPlay(item){
-    if(!item || isBlacklisted(item)) return;
+    if(!item || isBlacklisted(item) || itemPrivate(item)) return;
     if(isLocalTrack(item)){ noteAlbumPlayed(item); noteSongPlay(item); }
     var name = artistNameForPlay(item);
     var key = name ? artistMatchKey(name) : '';
@@ -23895,7 +23936,7 @@
   }
 
   function recordRecent(station){
-    if(privacyOn()) return;   // build 346
+    if(itemPrivate(station)) return;   // build 346
     if(isBlacklisted(station) || isChannelEntry(station)) return;
     recentStations = recentStations.filter(function(r){ return favKey(r) !== favKey(station); });
     recentStations.unshift(station);
@@ -35503,7 +35544,7 @@
   var cwHidden = vload(CW_HIDDEN_KEY, {});                // key -> when it was removed
   if(!Array.isArray(channelHistory)) channelHistory = [];
   function recordChannelWatch(st){
-    if(privacyOn()) return;   // build 346
+    if(itemPrivate(st)) return;   // build 346
     var url = st && (st.urlToResolve || st.url);
     if(!url) return;
     if(/^amplify-archive:i:/.test(url) && typeof archiveSearchAll === 'function' && archiveSearchAll()) return;   // build 345
@@ -37053,7 +37094,7 @@
     var dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (t.duration || 0);
     var pos = audio.currentTime || 0;
     if(!pos && !force) return;
-    if(privacyOn()) return;   // build 346: its place isn't kept (nor sent to Plex), so it isn't in Continue Watching
+    if(itemPrivate(t)) return;   // build 346: its place isn't kept (nor sent to Plex), so it isn't in Continue Watching
     setVideoProgress(t.id, pos, dur);
     if(t.plex) plexReport(t.id, !!force && audio.paused);
   }
@@ -43882,8 +43923,10 @@
       return tx.objectStore(LIB_STORE_PODCAST_EPISODES).getAll();
     })['catch'](function(){ return []; });
   }
-  function savePodcastProgress(episode, positionSec, durationSec){
+  function savePodcastProgress(episode, positionSec, durationSec, fromCar){
     if(!episode || !episode.guid || episode.iaNoHistory) return Promise.resolve();
+    // The car side keeps nothing in Privacy mode, so what it hands back is from outside it.
+    if(!fromCar && itemPrivate(episode)) return Promise.resolve();
     return idbDo([LIB_STORE_PODCAST_EPISODES], 'readwrite', function(tx){
       var store = tx.objectStore(LIB_STORE_PODCAST_EPISODES);
       var getReq = store.get(episode.guid);
@@ -50245,6 +50288,7 @@
   }
   function radioSaved(){ var v = lsGet(RADIO_SAVED_KEY); return Array.isArray(v) ? v : []; }
   function radioSave(entry, tracks){
+    if(privacyOn()) return;   // a radio started in Privacy mode doesn't go to the car
     var refs = tracks.slice(0, RADIO_CAR_MAX).map(radioRefOf).filter(Boolean);
     if(refs.length < 5) return;
     var all = radioSaved().filter(function(r){ return r.k !== entry.key; });
@@ -60922,7 +60966,10 @@
   // The single entry point every call site already uses. It now dispatches on track type,
   // so a stream keeps the directory click-ping and the .m3u/.pls fallback below while a
   // local file takes the object-URL path -- and nothing that calls playStation had to change.
+  window.AmplifyItemPrivate = function(){ return itemPrivate(currentStation); };
+  audio.addEventListener('playing', function(){ if(privacyOn() && currentStation){ try{ privatePlayed[favKey(currentStation)] = 1; }catch(e){} } });
   function playStation(track){
+    if(track){ try{ if(privacyOn()) privatePlayed[favKey(track)] = 1; else delete privatePlayed[favKey(track)]; }catch(e){} }
     try{ offAirCard(false); }catch(e){}
     if(!miniAutoAdvance && miniHidden){ miniHidden = false; try{ applyMiniBar(); }catch(e){} }   // build 571: playing brings the mini player back
     if(track && (track.liveCh || track.videoChannel)) ltvRememberChannel(track.liveCh || track.urlToResolve || (track.channel && track.channel.url));
@@ -61684,7 +61731,7 @@
     return { k: favKey(st), r: 'item', it: it };
   }
   function noteHeroPlayed(st){
-    if(privacyOn()) return;   // build 346
+    if(itemPrivate(st)) return;   // build 346
     var ref = heroRefOf(st);
     if(!ref || !ref.k) return;
     if(heroHidden[ref.k]){ delete heroHidden[ref.k]; heroHiddenSave(); }
@@ -63678,7 +63725,7 @@
       }catch(err){ return null; }
     }
     function pushCarResume(station){
-      if(!P.setCarResume || !station) return Promise.resolve();
+      if(!P.setCarResume || !station || itemPrivate(station)) return Promise.resolve();
       var e = carResumeEntry(station);
       return e ? P.setCarResume({ json: JSON.stringify(e) })['catch'](function(){}) : Promise.resolve();
     }
@@ -63701,6 +63748,7 @@
       if(!P.setCarQueue) return;
       clearTimeout(carQueueTimer);
       carQueueTimer = setTimeout(function(){
+        if(currentStation && itemPrivate(currentStation)) return;
         var na = window.AmplifyNativeAudio;
         var forId = (na && na._id && !na._car) ? String(na._id) : '';
         if(!currentStation){ if(carQueueSent){ carQueueSent = ''; P.setCarQueue({ forId: '', json: '[]' })['catch'](function(){}); } return; }
@@ -63778,7 +63826,7 @@
           var p = all[guid] || {};
           var rec = p.record || {};
           rec.guid = guid;
-          return savePodcastProgress(podcastTrackFromProgress(rec), p.positionSec || 0, p.durationSec || 0);
+          return savePodcastProgress(podcastTrackFromProgress(rec), p.positionSec || 0, p.durationSec || 0, true);
         })).then(function(){ return guids.length; });
       })['catch'](function(){ return 0; });
     }

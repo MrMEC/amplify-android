@@ -981,7 +981,27 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
     // Build 159: a video of your own plays in VLC, in the same place and with the same controls.
     final boolean useVlc = "vlc".equals(pluginCall.getString("engine", ""));
     final boolean vlcHw = !Boolean.FALSE.equals(pluginCall.getBoolean("hw", true));
-    if (string == null || string.isEmpty()) {
+    // Privacy mode: not played while the car is connected.
+    final boolean priv = Boolean.TRUE.equals(pluginCall.getBoolean("priv", false));
+    CarPrivacy.privateItem = priv;
+    if (priv && CarPrivacy.carConnected(getContext())) {
+      run(
+          pluginCall,
+          () -> {
+            CarPrivacy.privateItem = false;
+            leaveVlc();
+            SkipAwarePlayer sp = sessionPlayer();
+            if (sp == null || !sp.isNativeMode()) {
+              ExoPlayer p = exo();
+              if (p != null) {
+                p.stop();
+                p.clearMediaItems();
+              }
+            }
+            notifyPrivateCar();
+            pluginCall.resolve();
+          });
+    } else if (string == null || string.isEmpty()) {
       pluginCall.reject("No url");
     } else if (useVlc && !(cast != null && cast.connected() && CastRelay.isLocal(string))) {
       run(
@@ -2408,6 +2428,23 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
             pluginCall.resolve();
           }
         });
+  }
+
+  /** Privacy mode, as the page has it; answers whether the car is connected. */
+  @PluginMethod
+  public void setPrivacy(PluginCall call) {
+    Boolean on = call.getBoolean("on", null);
+    if (on != null) CarPrivacy.setOn(getContext(), on);
+    JSObject o = new JSObject();
+    o.put("car", CarPrivacy.carConnected(getContext()));
+    call.resolve(o);
+  }
+
+  void notifyPrivateCar() {
+    try {
+      notifyListeners("privatecar", new JSObject());
+    } catch (Throwable ignored) {
+    }
   }
 
   @PluginMethod
