@@ -239,6 +239,8 @@ final class CarLibrary {
     linkedHashMap.put("tab:stations", "Stations");
     linkedHashMap.put("tab:podcasts", "Podcasts");
     linkedHashMap.put("home:favorites", "Favorites");
+    // Featured (Mark): first in Listen, as on the phone's Home.
+    linkedHashMap.put("home:featured", "Featured");
     linkedHashMap.put("home:topartists", "Top Artists");
     linkedHashMap.put("home:madeforyou", "Made for You");
     linkedHashMap.put("home:mixes", "Daily Mixes");
@@ -275,6 +277,7 @@ final class CarLibrary {
         "tab:home",
         new String[] {
           // Build 493 (Mark): Recent Songs is folded into Continue Listening; no Latest Podcasts here.
+          "home:featured",
           "home:topartists",
           "home:continue",
           "tab:stations",
@@ -291,6 +294,8 @@ final class CarLibrary {
     linkedHashMap2.put(
         "tab:stations", new String[] {"st:foryou", "st:recent", "home:nearme", "st:top"});
     linkedHashMap3.put("home:favorites", "favorites");
+    linkedHashMap3.put("home:featured", "featured");
+    linkedHashMap3.put("feat:season", "featSeason");
     linkedHashMap3.put("home:topartists", "topArtists");
     linkedHashMap3.put("home:madeforyou", "madeForYou");
     // Build 493: songs, stations and unfinished episodes in the order played (Podcasts' own
@@ -318,6 +323,7 @@ final class CarLibrary {
   static List<String> fixedNodeIds() {
     ArrayList arrayList = new ArrayList(TITLES.keySet());
     arrayList.add("root");
+    arrayList.add("feat:season");
     return arrayList;
   }
 
@@ -337,6 +343,14 @@ final class CarLibrary {
   synchronized MediaItem node(String str) {
     if ("root".equals(str)) {
       return rootItem();
+    }
+    // The Featured season's own page, named for the season on now.
+    if ("feat:season".equals(str)) {
+      String name = "Featured";
+      for (JSONObject card : arrayOf(catalogLists(), "featured")) {
+        if (str.equals(card.optString("node"))) name = card.optString("title", name);
+      }
+      return folder(str, name, null, null, null);
     }
     String str2 = TITLES.get(str);
     MediaItem mediaItemFolder = null;
@@ -430,6 +444,20 @@ final class CarLibrary {
     return out;
   }
 
+  /** Listen > Featured: the phone's Featured cards as a grid of covers. */
+  private List<MediaItem> featuredGrid() throws JSONException {
+    ArrayList<MediaItem> out = new ArrayList<>();
+    List<JSONObject> cards = listItems("home:featured");
+    for (int k = 0; k < cards.size(); k++) {
+      MediaItem m = toBrowseItem("home:featured", k, cards.get(k));
+      if (m != null) out.add(styled(m, null, STYLE_GRID));
+    }
+    if (out.isEmpty()) {
+      out.add(message("Nothing featured right now."));
+    }
+    return out;
+  }
+
   /** A copy of the item with a group heading (null keeps its own) and its own list/grid style. */
   private static MediaItem styled(MediaItem m, String group, int style) {
     Bundle b = new Bundle();
@@ -453,6 +481,9 @@ final class CarLibrary {
     if ("tab:favorites".equals(str)) {
       return favoritesGrid();
     }
+    if ("home:featured".equals(str)) {
+      return featuredGrid();
+    }
     ArrayList arrayList = new ArrayList();
     String[] strArr = FIXED.get(str);
     int i = 0;
@@ -461,6 +492,11 @@ final class CarLibrary {
       while (i < length) {
         // Build 310: Stations Near Me shows only while the phone has sent stations for it.
         if ("home:nearme".equals(strArr[i]) && arrayOf(catalogLists(), "nearMe").isEmpty()) {
+          i++;
+          continue;
+        }
+        // Featured shows only while the phone has cards for it.
+        if ("home:featured".equals(strArr[i]) && arrayOf(catalogLists(), "featured").isEmpty()) {
           i++;
           continue;
         }
@@ -1375,6 +1411,13 @@ final class CarLibrary {
             jSONObject.optString("art"));
       case "radio":
         return radioItem(jSONObject, strEmptyToNull);
+      case "feature":
+        return folder(
+            jSONObject.optString("node"),
+            jSONObject.optString("title", "Featured"),
+            emptyToNull(jSONObject.optString("sub")),
+            ArtProvider.uriFor(jSONObject.optString("art")),
+            strEmptyToNull);
       case "show":
         return showFolder(jSONObject, strEmptyToNull);
       case "book":

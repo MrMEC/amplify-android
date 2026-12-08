@@ -26036,6 +26036,7 @@
     fsel.addEventListener('change', function(){
       featuredOn = fsel.value !== 'off';
       try{ localStorage.setItem(FEATURED_ON_KEY, featuredOn ? 'on' : 'off'); }catch(e){}
+      if(window.AmplifyScheduleCarMenu) window.AmplifyScheduleCarMenu();
       renderFeaturedHome();
     });
     renderSeasonList();
@@ -63331,6 +63332,79 @@
       }));
     }
 
+    // Listen > Featured (Mark): Home's Featured cards that make sense in a car -- the season, the
+    // last Zen preset and the genre of the day (the others are all video). Follows the same Settings.
+    var CAR_ZEN = ['rainy-night', 'campfire', 'seaside-dawn', 'forest-stream', 'storm', 'cozy-cabin', 'deep-sleep', 'lighthouse', 'misty-morning', 'deep-blue'];
+    var carTiles = {};   // drawn cover (data: URL) by its colours and icon
+    function carTile(c1, c2, body){
+      var key = c1 + '|' + c2 + '|' + body;
+      if(carTiles[key]) return Promise.resolve(carTiles[key]);
+      return new Promise(function(done){
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">'
+          + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs>'
+          + '<rect width="400" height="400" fill="url(#g)"/>'
+          + '<g transform="translate(80 80) scale(10)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' + body + '</g></svg>';
+        var img = new Image();
+        img.onload = function(){
+          try{
+            var cv = document.createElement('canvas'); cv.width = cv.height = 400;
+            cv.getContext('2d').drawImage(img, 0, 0, 400, 400);
+            carTiles[key] = cv.toDataURL('image/jpeg', 0.9);
+          }catch(e){}
+          done(carTiles[key] || '');
+        };
+        img.onerror = function(){ done(''); };
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      });
+    }
+    function carFeatured(){
+      var out = { cards: [], season: [] };
+      if(!featuredOn) return Promise.resolve(out);
+      var jobs = [];
+      function cover(card, id, custom, c1, c2, body){
+        if(custom){ card.art = carImage(id, custom); return; }
+        jobs.push(carTile(c1, c2, body).then(function(u){ if(u) card.art = carImage(id, u); }));
+      }
+      try{
+        var act = activeSeason();
+        if(act){
+          var sn = act.sn, g = sn.genre || sn.name;
+          var card = { t: 'feature', node: 'feat:season', title: sn.name, sub: sn.blurb || '', art: '' };
+          out.cards.push(card);
+          cover(card, 'season:' + sn.id, getCustomArtUrl('season:' + sn.id), sn.c1 || '#333', sn.c2 || '#666', SEASON_ICONS[sn.icon] || SEASON_ICONS.star);
+          registerSeasonGenres();
+          var songs = compact(localTracksWithTag(g).map(carSong));
+          songs.forEach(function(x){ x.g = 'Songs'; });
+          jobs.push(genreStations(g)['catch'](function(){ return []; }).then(function(list){
+            var stations = compact(applyGenrePrefs(g, list).map(carStation));
+            stations.forEach(function(x){ x.g = 'Stations'; });
+            out.season = songs.concat(stations);
+          }));
+        }
+      }catch(e){}
+      try{
+        if(featExtraOn('zen')){
+          var zr = zenRecentItems()[0];
+          if(zr && CAR_ZEN.indexOf(zr.zenId) !== -1){
+            var zp = zenPreset(zr.zenId);
+            out.cards.push({ t: 'zen', k: 'zen-' + zr.zenId, title: zp ? zp.n : 'Zen', sub: 'Your last mix', art: 'zenart:' + zr.zenId, url: 'asset:///public/zen/car/' + zr.zenId + '.ogg' });
+          }
+        }
+      }catch(e){}
+      try{
+        if(featExtraOn('genres')){
+          var tg = featTopGenre();
+          if(tg){
+            var look = genreLook(tg), gc = { t: 'feature', node: 'genre:' + encodeURIComponent(tg), title: tg, sub: 'Your genres', art: '' };
+            out.cards.push(gc);
+            var icon = genreIconSvg(tg, '').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').replace(/currentColor/g, '#fff');
+            cover(gc, 'genre:' + String(tg).toLowerCase(), getCustomArtUrl('genre:' + String(tg).toLowerCase()), look.color, '#111318', icon);
+          }
+        }
+      }catch(e){}
+      return Promise.all(jobs).then(function(){ return out; });
+    }
+
     function buildCatalog(){
       // Pluto channels in the car need a Pluto session in their addresses (build 188).
       var plutoReady = (!plutoSessionValid() && videoChannels.some(function(c){ return isPlutoUrl(c.url); }))
@@ -63339,7 +63413,8 @@
         getAllPodcastProgress()['catch'](function(){ return []; }),
         loadContinueListening(200)['catch'](function(){ return []; }),
         refreshNetLists(),
-        plutoReady
+        plutoReady,
+        carFeatured()['catch'](function(){ return { cards: [], season: [] }; })
       ]).then(function(r){
         // Dropped before the cut to 20, so videos don't take episodes' places.
         r[1] = (r[1] || []).filter(function(rec){ return !iaVideoForCar(rec); }).slice(0, 20);
@@ -63490,6 +63565,8 @@
             });
           }
         }catch(e){ lists.abContinue = []; }
+        lists.featured = r[4].cards;
+        lists.featSeason = r[4].season;
         lists.podLatest = latestOf(podcastSubs, prog);
         podcastCategories.forEach(function(cat){
           lists['cat:' + cat.id] = latestOf(podcastSubs.filter(function(sub){ return isShowInPodcastCategory(cat, sub.collectionId); }), prog);
@@ -63562,6 +63639,12 @@
       clearTimeout(carTimer);
       carTimer = setTimeout(publishCarCatalog, 1500);
     }
+    var _saveSeasons = saveSeasons;
+    saveSeasons = function(){ _saveSeasons.apply(this, arguments); scheduleCarCatalog(); };
+    var _saveSeasonHidden = saveSeasonHidden;
+    saveSeasonHidden = function(){ _saveSeasonHidden.apply(this, arguments); scheduleCarCatalog(); };
+    var _setFeatExtra = setFeatExtra;
+    setFeatExtra = function(){ _setFeatExtra.apply(this, arguments); scheduleCarCatalog(); };
     window.AmplifyPublishCarMenu = publishCarCatalog;
     window.AmplifyScheduleCarMenu = scheduleCarCatalog;
     // Build 437: the language filter changed, so the car's station lists are fetched again.
