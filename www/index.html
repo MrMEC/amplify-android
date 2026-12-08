@@ -63335,6 +63335,8 @@
     // Listen > Featured (Mark): Home's Featured cards that make sense in a car -- the season, the
     // last Zen preset and the genre of the day (the others are all video). Follows the same Settings.
     var CAR_ZEN = ['rainy-night', 'campfire', 'seaside-dawn', 'forest-stream', 'storm', 'cozy-cabin', 'deep-sleep', 'lighthouse', 'misty-morning', 'deep-blue'];
+    // As CarLibrary.enc writes ids: URL-safe base64 of the UTF-8, no padding.
+    function carEnc(str){ return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
     var carTiles = {};   // drawn cover (data: URL) by its colours and icon
     function carTile(c1, c2, body){
       var key = c1 + '|' + c2 + '|' + body;
@@ -63395,7 +63397,7 @@
         if(featExtraOn('genres')){
           var tg = featTopGenre();
           if(tg){
-            var look = genreLook(tg), gc = { t: 'feature', node: 'genre:' + encodeURIComponent(tg), title: tg, sub: 'Your genres', art: '' };
+            var look = genreLook(tg), gc = { t: 'feature', node: 'genre:' + carEnc(tg), title: tg, sub: 'Your genres', art: '' };
             out.cards.push(gc);
             var icon = genreIconSvg(tg, '').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').replace(/currentColor/g, '#fff');
             cover(gc, 'genre:' + String(tg).toLowerCase(), getCustomArtUrl('genre:' + String(tg).toLowerCase()), look.color, '#111318', icon);
