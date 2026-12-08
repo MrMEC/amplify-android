@@ -7667,7 +7667,7 @@
   #stationsGrid.search-2line :is(.song-row-title, .tile-name, .ch-name, .vep-title){
     white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-overflow:ellipsis; overflow-wrap:anywhere; line-height:1.25;
   }
-  /* Build 386: All / Audio Only / Video Only over archive.org results; the row's More button,
+  /* Build 386: All / Albums / Songs / Video over archive.org results; the row's More button,
      with a small download badge beside it only while (or once) the item is downloading. */
   .ia-kind-wrap{ grid-column:1/-1; display:flex; justify-content:flex-start; padding:2px 0 14px; }
   .ia-kind{ max-width:100%; }
@@ -32507,7 +32507,7 @@
     text.className = 'ch-text';
     var n = document.createElement('div'); n.className = 'ch-name'; n.textContent = (rank ? rank + '. ' : '') + it.title; text.appendChild(n);
     var sb = document.createElement('div'); sb.className = 'ch-sub';
-    var tag = document.createElement('span'); tag.className = 'ia-kind-tag'; tag.textContent = it.video ? 'VIDEO' : 'AUDIO';
+    var tag = document.createElement('span'); tag.className = 'ia-kind-tag'; tag.textContent = it.video ? 'VIDEO' : it.n > 1 ? 'ALBUM' : 'AUDIO';
     sb.appendChild(tag);
     sb.appendChild(document.createTextNode([it.year, it.creator, it.downloads ? archiveCount(it.downloads) + ' downloads' : ''].filter(Boolean).join(' · ')));
     text.appendChild(sb);
@@ -32545,7 +32545,7 @@
     logo.innerHTML = ''; logo.style.background = '';
     logo.appendChild(vImg(archiveArtUrl(it.id)));
     document.getElementById('chSheetName').textContent = it.title;
-    document.getElementById('chSheetSub').textContent = [it.video ? 'Video' : 'Audio', it.year, it.creator, it.downloads ? archiveCount(it.downloads) + ' downloads' : ''].filter(Boolean).join(' · ');
+    document.getElementById('chSheetSub').textContent = [it.video ? 'Video' : it.n > 1 ? 'Album' : 'Audio', it.year, it.creator, it.downloads ? archiveCount(it.downloads) + ' downloads' : ''].filter(Boolean).join(' · ');
     var box = document.getElementById('chSheetItems');
     box.innerHTML = '';
     var desc = document.createElement('div');
@@ -56576,12 +56576,13 @@
   // Build 385 (Mark): results come 30 at a time; More Results asks for the next page. The list
   // carries how many archive.org found in all (total) and which page it is (page).
   var ARCHIVE_PAGE_SIZE = 30;
-  // Build 386 (Mark): All, Audio Only or Video Only, kept between sessions.
+  // Build 386, relabelled in 803 (Mark): All, Albums, Songs or Video, kept between sessions.
+  // An album is an audio item with more than one track; a song is one with a single track.
   var ARCHIVE_KIND_KEY = 'radioPlayerArchiveKind';
-  function archiveKind(){ var k = ''; try{ k = localStorage.getItem(ARCHIVE_KIND_KEY) || ''; }catch(e){} return k === 'audio' || k === 'video' ? k : 'all'; }
+  function archiveKind(){ var k = ''; try{ k = localStorage.getItem(ARCHIVE_KIND_KEY) || ''; }catch(e){} return k === 'albums' || k === 'songs' || k === 'video' ? k : 'all'; }
   function setArchiveKind(k){ try{ localStorage.setItem(ARCHIVE_KIND_KEY, k); }catch(e){} }
-  function archiveMediaClause(){ var k = archiveKind(); return k === 'audio' ? 'mediatype:(audio OR etree)' : k === 'video' ? 'mediatype:(movies)' : IA_MEDIA; }
-  // The All / Audio Only / Video Only switch over archive.org results.
+  function archiveMediaClause(){ var k = archiveKind(); return k === 'albums' || k === 'songs' ? 'mediatype:(audio OR etree)' : k === 'video' ? 'mediatype:(movies)' : IA_MEDIA; }
+  // The All / Albums / Songs / Video switch over archive.org results.
   function archiveKindSeg(onChange){
     var wrap = document.createElement('div');
     wrap.className = 'ia-kind-wrap';
@@ -56590,7 +56591,7 @@
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'Show');
     var cur = archiveKind();
-    [['all', 'All'], ['audio', 'Audio Only'], ['video', 'Video Only']].forEach(function(o){
+    [['all', 'All'], ['albums', 'Albums'], ['songs', 'Songs'], ['video', 'Video']].forEach(function(o){
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'mv-seg-btn' + (cur === o[0] ? ' on' : '');
@@ -56617,17 +56618,21 @@
     page = page || 1;
     // Build 388 (Mark): only what can be played is shown. A page whose items all turn out
     // unplayable is skipped for the next one (up to three pages in one go).
+    // Build 803: the search can't tell an album from a song, so for those two each page is
+    // sorted after its files are looked at, and up to six pages are tried for the first match.
+    var kind = archiveKind(), byTracks = kind === 'albums' || kind === 'songs';
     var tries = 0;
     function one(pg){
       tries++;
       return extJson(archiveQueryUrl(q, ARCHIVE_PAGE_SIZE, pg), { 'Accept': 'application/json' }).then(function(d){
         var found = archiveDocs(d);
         var total = Number(d && d.response && d.response.numFound) || found.length;
-        return archiveOnlyPlayable(found).then(function(items){
+        return archiveOnlyPlayable(found, true).then(function(items){
+          if(byTracks) items = items.filter(function(it){ return !it.video && (kind === 'albums' ? it.n > 1 : it.n === 1); });
           items.total = total;
           items.page = pg;
           items.hidden = found.length - items.length;
-          if(!items.length && tries < 3 && archiveHasMore(total, pg)) return one(pg + 1);
+          if(!items.length && tries < (byTracks ? 6 : 3) && archiveHasMore(total, pg)) return one(pg + 1);
           return items;
         });
       });
@@ -56654,22 +56659,30 @@
       try{ localStorage.setItem(ARCHIVE_OK_KEY, JSON.stringify(m)); }catch(e){}
     }, 400);
   }
-  function archiveOnlyPlayable(items){
-    var m = archiveOkMap(), todo = items.filter(function(it){ return !m[it.id]; });
+  // counts (build 803): also how many audio tracks each has (it.n), asking again for items
+  // checked before that was kept.
+  function archiveOnlyPlayable(items, counts){
+    var m = archiveOkMap(), todo = items.filter(function(it){ var r = m[it.id]; return !r || (counts && r.ok && r.n == null && !it.video); });
     var i = 0;
     function worker(){
       if(i >= todo.length) return Promise.resolve();
       var it = todo[i++];
       return extJson('https://archive.org/metadata/' + encodeURIComponent(it.id), { 'Accept': 'application/json' }).then(function(meta){
-        var ok = !!(meta && meta.files) && archivePlayables(meta, it).length > 0;
-        m[it.id] = { ok: ok ? 1 : 0, t: Date.now() };
+        var list = meta && meta.files ? archivePlayables(meta, it) : [];
+        var audio = list.filter(function(t){ return !t.isVideo; });
+        m[it.id] = { ok: list.length ? 1 : 0, t: Date.now() };
+        if(!it.video){
+          m[it.id].n = audio.length;
+          // kept for the result row's label and track list, so it isn't asked for twice
+          if(iaInfo && !iaInfo[it.id] && audio.length) iaInfo[it.id] = { tracks: audio.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }) };
+        }
       }, function(){ /* unknown: kept, and asked again next time */ }).then(worker);
     }
     var workers = [];
     for(var w = 0; w < 6; w++) workers.push(worker());
     return Promise.all(workers).then(function(){
       if(todo.length) archiveOkSave();
-      return items.filter(function(it){ var r = m[it.id]; return !r || r.ok; });
+      return items.filter(function(it){ var r = m[it.id]; if(r && r.n != null) it.n = r.n; return !r || r.ok; });
     });
   }
   function archiveHasMore(total, page){ return total > page * ARCHIVE_PAGE_SIZE; }
@@ -57936,6 +57949,7 @@
     if(id === 'stations' && searchState && searchState.pending) return true;
     if(id === 'podcasts' && searchState && searchState.podcastsPending) return true;
     if(id === 'archive' && searchState && searchState.archivePending) return true;
+    if(id === 'archive' && searchState && searchState.archiveRemoteQ && sourceOn('archive') && archiveKind() !== 'all') return true;
     if(id === 'audiobooks' && searchState && searchState.audiobooksPending) return true;
     return searchGroupItems(id).length > 0;
   }
@@ -57977,7 +57991,7 @@
   }
   // Send a search waiting on the typing pause right away (the Go / Enter key).
   function flushSearchRemote(){ if(searchRemoteRun){ clearTimeout(searchRemoteTimer); searchRemoteRun(); } }
-  // Build 386: also asked again (page 1) when All / Audio Only / Video Only changes.
+  // Build 386: also asked again (page 1) when All / Albums / Songs / Video changes.
   function searchArchiveFor(st, remoteQ, pq){
     var ask = st.archiveAsk = (st.archiveAsk || 0) + 1;
     function stale(){ return lastSearch !== st || st.archiveAsk !== ask; }
@@ -58100,7 +58114,9 @@
       line = archiveMoreButton(function(){
         var next = (st.archivePage || 1) + 1;
         var pq = parseSearchQuery(st.q || '');
+        var asked = st.archiveAsk;
         return archiveSearchItems(st.archiveRemoteQ || plainSearchText(st.q || ''), null, next).then(function(more){
+          if(st.archiveAsk !== asked) return;
           var have = {};
           (st.archive || []).forEach(function(it){ have[it.id] = true; });
           var add = more.filter(function(it){
@@ -58216,7 +58232,7 @@
       setResultCount(null);
       return;
     }
-    // Build 386: All / Audio Only / Video Only, over the archive.org results (and over
+    // Build 386: All / Albums / Songs / Video, over the archive.org results (and over
     // "nothing found" too, so a filter that found nothing can be changed back).
     if(group.id === 'archive'){
       var stA = searchState;
@@ -58238,7 +58254,7 @@
       return;
     }
     if(!items.length){
-      var noun = group.id === 'archive' && archiveKind() !== 'all' ? (archiveKind() === 'audio' ? 'audio' : 'video') + ' items on archive.org' : group.label.toLowerCase();
+      var noun = group.id === 'archive' && archiveKind() !== 'all' ? (archiveKind() === 'video' ? 'videos' : archiveKind()) + ' on archive.org' : group.label.toLowerCase();
       stationsGrid.insertAdjacentHTML('beforeend', '<div class="empty-state">No ' + noun + ' matched that search.</div>');
       setResultCount(0, group.noun);
       return;
