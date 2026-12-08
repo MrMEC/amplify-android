@@ -21294,6 +21294,7 @@
     }catch(e){ return null; }
   }
   function renderStationArt(container, station){
+    iaFixItem(station);   // build 804: an archive.org track's real cover
     if(station && station.type === 'zen'){
       container.innerHTML = '';
       var zpp = (station.zenId && zenPreset(station.zenId)) || { id: '_', art: 'stars' };
@@ -32501,7 +32502,7 @@
     row.className = 'ch-row ch-mine ia-item';
     var logo = document.createElement('div');
     logo.className = 'ch-logo';
-    logo.appendChild(vImg(archiveArtUrl(it.id)));
+    if(it.video) logo.appendChild(vImg(archiveArtUrl(it.id))); else iaArtInto(logo, it);
     row.appendChild(logo);
     var text = document.createElement('div');
     text.className = 'ch-text';
@@ -32542,8 +32543,8 @@
     function repaint(){ if(row && row._iaPaint) row._iaPaint(); }
     chSheetOverlay.classList.add('ia-item-sheet');
     var logo = document.getElementById('chSheetLogo');
-    logo.innerHTML = ''; logo.style.background = '';
-    logo.appendChild(vImg(archiveArtUrl(it.id)));
+    logo.innerHTML = ''; logo.style.background = ''; logo.classList.remove('generated-art');
+    if(it.video) logo.appendChild(vImg(archiveArtUrl(it.id))); else iaArtInto(logo, it);
     document.getElementById('chSheetName').textContent = it.title;
     document.getElementById('chSheetSub').textContent = [it.video ? 'Video' : it.n > 1 ? 'Album' : 'Audio', it.year, it.creator, it.downloads ? archiveCount(it.downloads) + ' downloads' : ''].filter(Boolean).join(' · ');
     var box = document.getElementById('chSheetItems');
@@ -56537,6 +56538,210 @@
     'SciFi_Horror', 'Comedy_Films', 'Film_Noir', 'television', 'FedFlix', 'newsandpublicaffairs', 'sports',
     'etree', 'gratefuldead', 'oldtimeradio', 'radioprograms', 'audio_music', 'netlabels', '78rpm', 'librivoxaudio', 'podcasts'];
   function archiveArtUrl(id){ return 'https://archive.org/services/img/' + encodeURIComponent(id); }
+  // ---------- Build 804 (Mark): real covers for archive.org audio, never the waveform ----------
+  // In order: a picture uploaded with the item; the matching release or song cover (Deezer, Apple
+  // only when Deezer can't be reached); the artist's photo; else Amplify's own placeholder.
+  // The services are spared: one item is looked up at a time, at least IA_COVER_GAP between
+  // requests, only for rows near the screen and what is playing; every answer is kept on the phone;
+  // a failed or "busy" request stops all lookups for a minute.
+  var IA_COVER_KEY = 'amplifyArchiveCovers', IA_COVER_GAP = 350, IA_MISS_DAYS = 14;
+  var iaCovers, iaCoverQ, iaCoverWait, iaPics, iaCoverBusy, iaCoverSaveTimer, iaCoverRest, iaCoverPacer;
+  function iaCoverState(){
+    if(iaCovers) return iaCovers;
+    try{ iaCovers = JSON.parse(localStorage.getItem(IA_COVER_KEY) || '{}') || {}; }catch(e){ iaCovers = {}; }
+    iaCoverQ = []; iaCoverWait = {}; iaPics = iaPics || {}; iaCoverBusy = false; iaCoverRest = 0;
+    iaCoverPacer = pacer(IA_COVER_GAP);
+    return iaCovers;
+  }
+  function iaCoverKnown(id){
+    var c = iaCoverState()[id];
+    if(c && !c.u && Date.now() - c.t > IA_MISS_DAYS * 86400000) return null;
+    return c || null;
+  }
+  function iaCoverShown(id){ var c = iaCoverKnown(id); return c ? c.u : ''; }
+  // The picture uploaded with an item. Track waveforms and spectrograms are archive.org's own
+  // derivatives, and __ia_thumb is its tile (a waveform when there is nothing better).
+  function iaOwnPicture(meta, id){
+    var pics = ((meta && meta.files) || []).filter(function(f){
+      return f && f.name && !f.private && f.source === 'original' && /^(jpeg|png|gif|item image)$/i.test(f.format || '')
+        && !/__ia_thumb|spectrogram|waveform/i.test(f.name);
+    });
+    if(!pics.length) return '';
+    pics.sort(function(a, b){ return (/cover|front|folder/i.test(b.name) ? 1 : 0) - (/cover|front|folder/i.test(a.name) ? 1 : 0); });
+    // a very large scan is left to archive.org's small copy of it
+    if(Number(pics[0].size) > 3 * 1024 * 1024) return archiveArtUrl(id);
+    return 'https://archive.org/download/' + encodeURIComponent(id) + '/' + String(pics[0].name).split('/').map(encodeURIComponent).join('/');
+  }
+  // The artist and release names an upload's title and creator suggest.
+  function iaNameGuess(title, creator){
+    var t = String(title || '').replace(/_/g, ' ');
+    var quoted = /["“]([^"”]{2,60})["”]/.exec(t);
+    function clean(x){
+      return String(x || '').replace(/[\(\[\{][^\)\]\}]*[\)\]\}]?/g, ' ')
+        .replace(/\b(multi[\s-]?tracks?|stems|full album|vinyl(\s?rip)?|cd\s?rip|flac|mp3|\d{3}\s?kbps|official(\s?audio)?|remaster(ed)?|deluxe(\s?edition)?|the single|single|promo)\b/ig, ' ')
+        .replace(/["“”]/g, ' ').replace(/\b(19|20)\d\d\b\s*$/, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–—:|.]+|[\s\-–—:|.]+$/g, '');
+    }
+    var parts = t.split(/\s+[-–—|:]\s+|\s*[–—|]\s*/).map(clean).filter(Boolean);
+    var who = clean(creator), whoKey = normTitle(who), pairs = [];
+    function add(a, n){
+      if(a && n && normTitle(a) && normTitle(n) && normTitle(a) !== normTitle(n)) pairs.push({ artist: a, name: n });
+    }
+    var rest = parts.filter(function(x){ return normTitle(x) !== whoKey; });
+    if(quoted) add(who, clean(quoted[1]));
+    add(who, rest[0]);
+    if(rest.length === parts.length && parts.length > 1) add(parts[0], parts[1]);
+    var seen = {};
+    pairs = pairs.filter(function(x){ var k = normTitle(x.artist) + '|' + normTitle(x.name); if(seen[k]) return false; seen[k] = 1; return true; }).slice(0, 2);
+    var names = [who].concat(parts.length > 1 ? [parts[0]] : []).filter(function(x, i, a){ return x && a.indexOf(x) === i; });
+    return { pairs: pairs, artists: names.slice(0, 2), title: t };
+  }
+  function iaSameArtist(a, b){ var x = normTitle(a), y = normTitle(b); return !!x && !!y && (x === y || normTitle(mainArtistOf(a)) === y || x === normTitle(mainArtistOf(b))); }
+  function iaSameName(a, b){ var x = normTitle(String(a || '').replace(/[\(\[][^\)\]]*[\)\]]/g, '')); return !!x && x === normTitle(b); }
+  function iaDeezer(path){
+    return iaCoverPacer(function(){ return deezerAsk('https://api.deezer.com/' + path); }).then(function(d){ return (d && d.data) || []; });
+  }
+  function iaReleaseCover(pair){
+    var q = encodeURIComponent(pair.artist + ' ' + pair.name);
+    return iaDeezer('search/album?limit=15&q=' + q).then(function(list){
+      var hit = list.filter(function(r){ return r && r.artist && iaSameArtist(r.artist.name, pair.artist) && iaSameName(r.title, pair.name) && r.cover_big && !/\/cover\/\//.test(r.cover_big); })[0];
+      if(hit) return hit.cover_big;
+      return iaDeezer('search?limit=25&q=' + q).then(function(songs){
+        var found = songs.filter(function(r){ return r && r.artist && r.album && iaSameArtist(r.artist.name, pair.artist) && iaSameName(r.title, pair.name) && r.album.cover_big && !/\/cover\/\//.test(r.album.cover_big); });
+        var own = found.filter(function(r){ return !COMPILATION_RE.test(r.album.title || ''); })[0] || found[0];
+        return own ? own.album.cover_big : '';
+      });
+    });
+  }
+  function iaArtistPhoto(name, title){
+    return iaDeezer('search/artist?limit=5&q=' + encodeURIComponent(name)).then(function(list){
+      // a creator that isn't named in the title may just be whoever uploaded it, so only a
+      // well-followed artist of that exact name counts
+      var inTitle = normTitle(title).indexOf(normTitle(name)) !== -1;
+      var hit = list.filter(function(r){ return r && normTitle(r.name) === normTitle(name) && r.picture_big && !/\/artist\/\//.test(r.picture_big) && (inTitle || r.nb_fan >= 5000); })[0];
+      return hit ? hit.picture_big : '';
+    });
+  }
+  function iaFindCover(item){
+    var g = iaNameGuess(item.title, item.creator), i = 0, j = 0;
+    function release(){
+      if(i >= g.pairs.length) return Promise.resolve('');
+      return iaReleaseCover(g.pairs[i++]).then(function(u){ return u || release(); });
+    }
+    function photo(){
+      if(j >= g.artists.length) return Promise.resolve('');
+      return iaArtistPhoto(g.artists[j++], g.title).then(function(u){ return u || photo(); });
+    }
+    return release().then(function(u){ return u || photo(); }, function(err){
+      // Deezer can't be reached: Apple is asked once about the release (it allows far fewer requests)
+      var pair = g.pairs[0];
+      if(!pair || itunesCoolingDown()) throw err;
+      return itunesPace(function(){ return itunesJsonpNow(ITUNES_BASE + '/search?media=music&entity=album&limit=10&country=US&term=' + encodeURIComponent(pair.artist + ' ' + pair.name), 12000); }).then(function(d){
+        var hit = ((d && d.results) || []).filter(function(r){ return iaSameArtist(r.artistName, pair.artist) && iaSameName(String(r.collectionName || '').replace(/ - (single|ep)$/i, ''), pair.name) && r.artworkUrl100; })[0];
+        if(!hit) throw err;   // not a miss: Deezer was never asked
+        return hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.');
+      });
+    });
+  }
+  function iaCoverSave(){
+    clearTimeout(iaCoverSaveTimer);
+    if(privacyOn()) return;
+    iaCoverSaveTimer = setTimeout(function(){
+      var m = iaCovers, keys = Object.keys(m);
+      if(keys.length > 2000) keys.sort(function(a, b){ return m[a].t - m[b].t; }).slice(0, keys.length - 2000).forEach(function(k){ delete m[k]; });
+      try{ localStorage.setItem(IA_COVER_KEY, JSON.stringify(m)); }catch(e){}
+    }, 600);
+  }
+  function iaCoverNext(){
+    if(iaCoverBusy || !iaCoverQ.length || Date.now() < iaCoverRest) return;
+    iaCoverBusy = true;
+    var item = iaCoverQ.shift(), id = item.id;
+    function done(url, keep){
+      var waiting = iaCoverWait[id] || [];
+      delete iaCoverWait[id];
+      iaCoverBusy = false;
+      if(keep){
+        iaCovers[id] = { u: url, t: Date.now() };
+        iaCoverSave();
+        waiting.forEach(function(fn){ try{ fn(url); }catch(e){} });
+        iaCoverArrived(id, url);
+      }
+      iaCoverNext();
+    }
+    function failed(){
+      // rest a minute rather than keep asking a service that isn't answering
+      iaCoverRest = Date.now() + 60000;
+      setTimeout(iaCoverNext, 60500);
+      done('', false);
+    }
+    iaInfoFor({ id: id, title: item.title, creator: item.creator, video: false }, function(info){
+      if(!info){ failed(); return; }
+      var own = info.pic != null ? info.pic : (iaPics[id] || '');
+      if(own){ done(own, true); return; }
+      iaFindCover(item).then(function(u){ done(u ? secureUrl(u) : '', true); }, failed);
+    });
+  }
+  // Asks for an item's cover; fn(url) once it is known ('' = none: the placeholder stays).
+  function iaCoverWant(item, fn, first){
+    var c = iaCoverKnown(item.id);
+    if(c){ if(fn) fn(c.u); return; }
+    var w = iaCoverWait[item.id];
+    if(!w){
+      w = iaCoverWait[item.id] = [];
+      var job = { id: item.id, title: item.title, creator: item.creator };
+      if(first) iaCoverQ.unshift(job); else iaCoverQ.push(job);
+    }
+    if(fn) w.push(fn);
+    setTimeout(iaCoverNext, 0);
+  }
+  function iaAudioId(st){
+    var g = String((st && st.guid) || '');
+    if(g.indexOf('ia:') !== 0 || st.isVideo || st.archiveVideo) return '';
+    try{ if(isAudiobookGuid(g)) return ''; }catch(e){ return ''; }
+    return g.slice(3).split('/')[0];
+  }
+  // A track of an archive.org item wears the item's cover wherever it is drawn or sent.
+  function iaFixItem(st){
+    var id = iaAudioId(st);
+    if(!id) return;
+    st.favicon = iaCoverShown(id);
+    if(!iaCoverKnown(id)) iaCoverWant({ id: id, title: st.collectionName || st.name, creator: st.artistName || '' }, null, st === currentStation);
+  }
+  // A cover found after the track was already on screen or playing.
+  function iaCoverArrived(id, url){
+    if(!url) return;
+    function mine(t){ return iaAudioId(t) === id; }
+    var changed = false;
+    recentStations.forEach(function(t){ if(mine(t) && t.favicon !== url){ t.favicon = url; changed = true; } });
+    if(changed){ try{ saveRecent(); renderRecentList(); renderRecentSection(); }catch(e){ console.warn(e); } }
+    playQueue.concat(upNext).forEach(function(t){ if(mine(t)) t.favicon = url; });
+    if(currentStation && mine(currentStation)){
+      currentStation.favicon = url;
+      try{ refreshStationArt(currentStation); updatePlayerMeta(currentStation, playerSub.textContent, playerSub.classList.contains('err')); syncNpUpNextPeek(); }catch(e){ console.warn(e); }
+    }
+    if(queuePanelOpen) renderQueuePanel();
+  }
+  // The picture box of an audio result: the placeholder until its real cover is known.
+  var iaArtSeen = null;
+  function iaArtInto(box, item){
+    applyPlaceholderArt(box, 'archive:' + item.id);
+    function paint(url){
+      if(!url) return;
+      var old = box.querySelector('img'); if(old) old.remove();
+      box.appendChild(vImg(url));
+    }
+    var c = iaCoverKnown(item.id);
+    if(c){ paint(c.u); return; }
+    if(!window.IntersectionObserver){ iaCoverWant(item, paint); return; }
+    if(!iaArtSeen) iaArtSeen = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(!e.isIntersecting) return;
+        iaArtSeen.unobserve(e.target);
+        iaCoverWant(e.target._iaArt.item, e.target._iaArt.paint);
+      });
+    }, { rootMargin: '200px 0px' });
+    box._iaArt = { item: item, paint: paint };
+    iaArtSeen.observe(box);
+  }
   // Build 339 (Mark): "Search everything" -- off, a search looks only in the collections above;
   // on, it looks through all of archive.org. One switch, kept, used by Search's Archive tab
   // and by Add Channels' Archive.org tab.
@@ -56674,7 +56879,7 @@
         if(!it.video){
           m[it.id].n = audio.length;
           // kept for the result row's label and track list, so it isn't asked for twice
-          if(iaInfo && !iaInfo[it.id] && audio.length) iaInfo[it.id] = { tracks: audio.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }) };
+          if(iaInfo && !iaInfo[it.id] && audio.length) iaInfo[it.id] = { tracks: audio.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }), pic: iaOwnPicture(meta, it.id) };
         }
       }, function(){ /* unknown: kept, and asked again next time */ }).then(worker);
     }
@@ -57136,7 +57341,7 @@
     function ep(f, isVideo){
       return { type: 'podcast', guid: 'ia:' + item.id + '/' + f.name, collectionId: '', collectionName: isVideo ? (item.creator || 'Internet Archive') : item.title,
         artistName: item.creator, name: isVideo ? item.title : (f.title || String(f.name).replace(/\.[^.]+$/, '')).replace(/^\s*\d{1,3}\s*[-.)]\s*/, ''),
-        favicon: archiveArtUrl(item.id), releaseDate: '', duration: archiveSeconds(f.length), episodeUrl: url(f),
+        favicon: isVideo || item.audiobook || isAudiobookGuid('ia:' + item.id + '/' + f.name) ? archiveArtUrl(item.id) : iaCoverShown(item.id), releaseDate: '', duration: archiveSeconds(f.length), episodeUrl: url(f),
         description: item.year ? 'Internet Archive · ' + item.year : 'Internet Archive', isVideo: isVideo, archiveVideo: isVideo };
     }
     var usable = files.filter(function(f){ return f && f.name && !f.private && f.source !== 'metadata'; });
@@ -57364,7 +57569,7 @@
       out.push({ url: 'https://archive.org/download/' + encodeURIComponent(item.id) + '/' + String(im.name).split('/').map(encodeURIComponent).join('/'),
         name: 'cover' + (ext(im.name) === '.png' ? '.png' : '.jpg'), size: Number(im.size) || 0 });
     } else {
-      out.push({ url: item.cover || archiveArtUrl(item.id), name: 'cover.jpg', size: 0 });
+      out.push({ url: item.cover || (item.video ? '' : iaCoverShown(item.id)) || archiveArtUrl(item.id), name: 'cover.jpg', size: 0 });
     }
     return { kind: 'music', title: title, path: ['Archive.org', creator && creator.toLowerCase() !== title.toLowerCase() ? creator + ' - ' + title : title], files: out };
   }
@@ -57627,9 +57832,9 @@
       iaInfoBusy++;
       extJson('https://archive.org/metadata/' + encodeURIComponent(job.item.id), { 'Accept': 'application/json' }).then(function(meta){
         var list = archivePlayables(meta, job.item).filter(function(t){ return !t.isVideo; });
-        var info = iaInfo[job.item.id] = { tracks: list.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }) };
+        var info = iaInfo[job.item.id] = { tracks: list.map(function(t){ return { guid: t.guid, name: t.name, duration: t.duration }; }), pic: iaOwnPicture(meta, job.item.id) };
         job.waiting.forEach(function(fn){ fn(info); });
-      })['catch'](function(){ delete iaInfo[job.item.id]; }).then(function(){ iaInfoBusy--; iaInfoNext(); });
+      })['catch'](function(){ delete iaInfo[job.item.id]; job.waiting.forEach(function(fn){ fn(null); }); }).then(function(){ iaInfoBusy--; iaInfoNext(); });
     })(iaInfoQueue.shift());
   }
   function iaInfoFor(item, fn){
@@ -57658,6 +57863,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.ia-track'), function(el){ el.classList.toggle('playing', el.dataset.key === key); });
   }
   function iaFillRow(row, item, sub, body, info){
+    if(!info) return;
     var n = info.tracks.length;
     if(!n || row.classList.contains('ia-filled')) return;
     row.classList.add('ia-filled');
@@ -57724,7 +57930,7 @@
     row.dataset.key = 'archive:' + item.id;
     var art = document.createElement('div');
     art.className = 'tile-art song-row-art video-result-art wide';
-    art.appendChild(vImg(archiveArtUrl(item.id)));
+    if(item.video) art.appendChild(vImg(archiveArtUrl(item.id))); else iaArtInto(art, item);
     row.appendChild(art);
     var body = document.createElement('div');
     body.className = 'song-row-body';
@@ -58108,6 +58314,9 @@
       var tab = searchTabs.querySelector('[data-group="' + group.id + '"]');
       if(tab) fillSearchTab(tab, group, items.length);
       setResultCount(items.length, group.noun);
+      // Build 804 (Mark: "Archive (41)" over "16 results"): the line under the tabs counts these too.
+      var meta = searchTabs.querySelector('.search-scope-meta');
+      if(meta) meta.textContent = searchMetaText();
       searchMoreLine(group);
     }
     if(group.id === 'archive' && archiveHasMore(st.archiveTotal || 0, st.archivePage || 1)){
@@ -58694,6 +58903,11 @@
     applySearchResults();
     if(document.getElementById('searchFilterOverlay') && document.getElementById('searchFilterOverlay').classList.contains('open')) renderSearchFilterSheet();
   }
+  function searchMetaText(){
+    var st = searchState, total = searchActiveTotal();
+    var pending = st && (st.pending || st.podcastsPending || st.archivePending);
+    return total + (total === 1 ? ' result' : ' results') + (pending ? ' so far' : '') + (st && st.tab === 'top' ? ', best matches first' : '');
+  }
   function buildSearchScopeBar(available){
     var st = searchState;
     var bar = document.createElement('div');
@@ -58717,9 +58931,7 @@
     bar.appendChild(row);
     var meta = document.createElement('div');
     meta.className = 'search-scope-meta';
-    var total = searchActiveTotal();
-    var pending = st && (st.pending || st.podcastsPending || st.archivePending);
-    meta.textContent = total + (total === 1 ? ' result' : ' results') + (pending ? ' so far' : '') + (st && st.tab === 'top' ? ', best matches first' : '');
+    meta.textContent = searchMetaText();
     bar.appendChild(meta);
     return bar;
   }
@@ -61773,6 +61985,7 @@
 
   function updatePlayerMeta(station, sub, isErr){
     iaMarkTracks(station);   // build 801: the playing track in an opened album result
+    iaFixItem(station);
     // A different track taking over (or failing) changes which page's pill is "playing".
     syncHeroPlayPills();
     playerBar.classList.remove('empty');
@@ -63443,6 +63656,7 @@
     function carEpisode(ep, prog, group){
       // A video episode's file carries its sound too, so the car plays it like any other.
       if(!ep || !ep.episodeUrl) return null;
+      iaFixItem(ep);
       var rec = prog && prog[ep.guid];
       var o = {
         t: 'episode', k: favKey(ep), guid: ep.guid, title: ep.name || 'Episode',
