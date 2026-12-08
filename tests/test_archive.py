@@ -83,7 +83,7 @@ async def main():
         nm = await names(pg)
         check(nm == ['Nosferatu (1922)', 'Nosferatu Soundtrack'], f'archive rows {nm}')
         subs = await pg.evaluate("Array.prototype.map.call(document.querySelectorAll('#stationsGrid .song-row-sub'),function(n){return n.textContent.trim();})")
-        check(subs == ['Video \u00b7 1922 \u00b7 F. W. Murnau', 'Audio \u00b7 1999 \u00b7 Some Band'], f'row subtitles {subs}')
+        check(subs == ['Video \u00b7 1922 \u00b7 F. W. Murnau', 'Album \u00b7 1999 \u00b7 Some Band'], f'row subtitles {subs}')
         ov = await pg.evaluate("(()=>{var g=document.getElementById('stationsGrid').getBoundingClientRect(); return Array.prototype.every.call(document.querySelectorAll('#stationsGrid .archive-result-row'),function(r){var b=r.getBoundingClientRect(); return b.width>200 && b.left>=0 && b.right<=innerWidth;});})()")
         check(ov, 'rows sit inside the phone width')
         await pg.screenshot(path=SHOTS + '/arch_results.png')
