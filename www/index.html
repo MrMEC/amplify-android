@@ -1022,13 +1022,13 @@
   .rolo-sub{ font-size:14px; color:var(--text-dim, var(--muted)); }
   .rolo-wrap{ white-space:normal; line-height:1.1; }
   .rolo-head-open{ cursor:pointer; }
-  .rolo-stage{ position:relative; width:100%; overflow:hidden; touch-action:none; }
+  .rolo-stage{ position:relative; width:100%; overflow:hidden; touch-action:none; contain:layout paint; transform:translateZ(0); }
   .rolo-card{ position:absolute; left:50%; top:0; transform-origin:50% 0; border-radius:var(--r-tile, 8.5px); overflow:hidden; background:var(--art-bg, #23252c);
-    box-shadow:0 -5px 16px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.07); backface-visibility:hidden; will-change:transform; cursor:pointer; }
+    box-shadow:0 -3px 8px rgba(0,0,0,.45); backface-visibility:hidden; will-change:transform; contain:layout paint; cursor:pointer; }
   .rolo-card.rolo-lift{ box-shadow:0 14px 28px rgba(0,0,0,.45); }
   .rolo-anim .rolo-card{ transition:transform .4s cubic-bezier(.22,.8,.24,1), opacity .3s ease; }
   .rolo-card > .rolo-art{ position:absolute; inset:0; width:100%; height:100%; margin:0; border-radius:0; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; background-size:cover; background-position:center; }
-  .rolo-card .rolo-art img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .rolo-card .rolo-art img{ width:100%; height:100%; object-fit:cover; display:block; image-rendering:auto; }
   .rolo-card .rolo-art.channel-art img, .rolo-card .rolo-art .channel-art img{ object-fit:contain; box-sizing:border-box; padding:8%; }
   .rolo-card .rolo-art > .cf-clone{ position:absolute; inset:0; width:100% !important; height:100% !important; margin:0 !important; border-radius:0 !important; }
   .rolo-shade{ position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
@@ -24099,7 +24099,7 @@
     var playBtn = document.createElement('button');
     playBtn.type = 'button'; playBtn.className = 'rolo-play';
     var items = [], pos = 0, sel = -1, live = {}, W = 0, H = 0, SW = 0;
-    var raf = 0, drag = null, lastTick = 0, animT = 0;
+    var raf = 0, drag = null, lastTick = 0, animT = 0, dragTo = null, dragRaf = 0;
     function clamp(i){ return Math.max(0, Math.min(items.length - 1, i)); }
     function keyAt(i){ return items[i] ? String(hooks.key(items[i])) : null; }
     function indexOfKey(k){ if(k == null) return -1; for(var i = 0; i < items.length; i++) if(keyAt(i) === k) return i; return -1; }
@@ -24152,16 +24152,19 @@
         if(p < -1.2) op = Math.max(0, 1 - (-p - 1.2) / .6);
         z = 1000 - Math.round(p * 10);
       }
-      c.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ') perspective(' + Math.round(W * 1.7) + 'px) rotateX(' + rx.toFixed(2) + 'deg)';
-      c.style.zIndex = String(z);
-      c.style.opacity = op.toFixed(3);
-      c._shade.style.opacity = shade.toFixed(3);
-      c.classList.toggle('rolo-lift', sel === i);
+      var tf = 'translate3d(0,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ') perspective(' + Math.round(W * 1.7) + 'px) rotateX(' + rx.toFixed(1) + 'deg)';
+      if(c._tf !== tf){ c._tf = tf; c.style.transform = tf; }
+      if(c._z !== z){ c._z = z; c.style.zIndex = String(z); }
+      var os = op.toFixed(2);
+      if(c._op !== os){ c._op = os; c.style.opacity = os; }
+      var sh = shade.toFixed(2);
+      if(c._sh !== sh){ c._sh = sh; c._shade.style.opacity = sh; }
+      if(c._lift !== (sel === i)){ c._lift = sel === i; c.classList.toggle('rolo-lift', c._lift); }
     }
     function render(){
       if(!items.length){ clear(); return; }
       if(!W && !measure()) return;
-      var from = Math.max(0, Math.floor(pos - 1.8)), to = Math.min(items.length - 1, Math.ceil(pos + 5.4));
+      var from = Math.max(0, Math.floor(pos - 3)), to = Math.min(items.length - 1, Math.ceil(pos + 8));
       if(sel >= 0){ from = Math.max(0, Math.min(from, sel - 1)); to = Math.min(items.length - 1, Math.max(to, sel + 5)); }
       for(var k in live) if(+k < from || +k > to) drop(k);
       for(var i = from; i <= to; i++){
@@ -24278,12 +24281,16 @@
       d.samples.push([now, e.clientY]);
       while(d.samples.length > 2 && now - d.samples[0][0] > 100) d.samples.shift();
       if(sel >= 0){ if(dy > 34){ drag = null; settle(); } return; }
-      move(rubber(d.p0 + dy / (W * .27)));
+      dragTo = rubber(d.p0 + dy / (W * .27));
+      if(!dragRaf) dragRaf = requestAnimationFrame(function(){ dragRaf = 0; if(drag && dragTo !== null) move(dragTo); });
     });
     function end(e){
       var d = drag;
       if(!d || e.pointerId !== d.id) return;
       drag = null;
+      if(dragRaf){ cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      if(d.moved && dragTo !== null) pos = dragTo;
+      dragTo = null;
       try{ stage.releasePointerCapture(e.pointerId); }catch(err){}
       if(!d.moved){
         if(e.type !== 'pointerup') return;
