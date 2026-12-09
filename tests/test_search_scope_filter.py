@@ -118,7 +118,7 @@ async def main():
           check(info['first'] >= 0, f'{T} first tab not clipped {info["first"]}')
           check(info['tags'] == 0, f'{T} no source labels on rows')
           check(len(info['uniq']) == 1, f'{T} every cover the same size and left edge {info["uniq"]}')
-          check((info['meta'] or '').endswith('best matches first'), f'{T} count line {info["meta"]}')
+          check(info.get('meta') is None, f'{T} no result count line {info.get("meta")}')
           await pg.screenshot(path=f'{shots}/scope-{theme}-everything.png')
           await pg.evaluate("document.querySelector('#searchTabs .search-cat-tabs .home-tab[data-group=archive]').click()"); await pg.wait_for_timeout(500)
           st = await pg.evaluate("[__t.ss().tab, document.querySelectorAll('#stationsGrid .top-result-row, #stationsGrid .video-result-row').length > 0]")

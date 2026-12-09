@@ -1188,6 +1188,10 @@
       color:var(--accent); font:inherit; font-size:13.5px; font-weight:600; text-align:left;
     }
   }
+  /* Build 806 (Mark): in result lists the cover and the text start at the top of the row; 4px
+     puts the cover's edge level with the title's capitals. More stays centred. */
+  body.search-open.search-view #stationsGrid.search-2line > .song-row > .song-row-art.song-row-art{ align-self:flex-start; margin-top:4px; }
+  body.search-open.search-view #stationsGrid.search-2line > .song-row > .song-row-body{ align-self:flex-start; }
   .search-filter-overlay{ display:none; position:fixed; inset:0; z-index:4500; background:rgba(0,0,0,.6); align-items:flex-end; }
   .search-filter-overlay.open{ display:flex; }
   .search-filter-sheet{
@@ -56542,7 +56546,7 @@
   // only when Deezer can't be reached); the artist's photo; else Amplify's own placeholder.
   // The services are spared: one item is looked up at a time, at least 350 ms between
   // requests, only for rows near the screen and what is playing; every answer is kept on the phone;
-  // a failed or "busy" request stops all lookups for a minute.
+  // a failed or "busy" request stops all lookups for 30 seconds.
   var iaCovers, iaCoverQ, iaCoverWait, iaPics, iaCoverBusy, iaCoverSaveTimer, iaCoverRest, iaCoverPacer;
   function iaCoverState(){
     if(iaCovers) return iaCovers;
