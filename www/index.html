@@ -56798,6 +56798,7 @@
     return docs.filter(function(x){ return x && x.identifier && x.title; }).map(function(x){
       var cr = Array.isArray(x.creator) ? x.creator[0] : x.creator;
       return { id: String(x.identifier), title: String(Array.isArray(x.title) ? x.title[0] : x.title), creator: cr ? String(cr) : '',
+        creators: Array.isArray(x.creator) ? x.creator.map(String) : null,
         year: x.year ? String(x.year).slice(0, 4) : '', video: x.mediatype === 'movies', downloads: Number(x.downloads) || 0 };
     });
   }
@@ -56842,12 +56843,15 @@
     wrap.appendChild(seg);
     return wrap;
   }
-  function archiveSearchItems(term, all, page){
+  // by: 'title' or 'creator' (an artist match whose title isn't one); neither asks for both at once.
+  function archiveSearchItems(term, all, page, by){
     if(all == null) all = archiveSearchAll();
     var words = String(term || '').replace(/[^A-Za-z0-9À-￿\s]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6);
     if(!words.length) return Promise.resolve([]);
     var w = words.join(' AND ');
-    var q = '(title:(' + w + ') OR creator:(' + w + ')) AND ' + archiveMediaClause() + (all ? '' : ' AND collection:(' + IA_COLLECTIONS.join(' OR ') + ')');
+    var named = by === 'title' ? 'title:(' + w + ')' : by === 'creator' ? 'creator:(' + w + ') AND NOT title:(' + w + ')'
+      : '(title:(' + w + ') OR creator:(' + w + '))';
+    var q = named + ' AND ' + archiveMediaClause() + (all ? '' : ' AND collection:(' + IA_COLLECTIONS.join(' OR ') + ')');
     page = page || 1;
     // Build 388 (Mark): only what can be played is shown. A page whose items all turn out
     // unplayable is skipped for the next one (up to three pages in one go).
@@ -57895,7 +57899,7 @@
     var n = info.tracks.length;
     if(!n || row.classList.contains('ia-filled')) return;
     row.classList.add('ia-filled');
-    sub.textContent = [n > 1 ? 'Album' : 'Audio File', item.year, item.creator].filter(Boolean).join(' · ');
+    sub.textContent = [n > 1 ? 'Album' : 'Audio File', item.year, item.byline || item.creator].filter(Boolean).join(' · ');
     if(n < 2) return;
     var toggle = document.createElement('button');
     toggle.type = 'button';
@@ -57968,7 +57972,7 @@
     body.appendChild(t);
     var sub = document.createElement('div');
     sub.className = 'song-row-sub';
-    sub.textContent = [item.video ? 'Video' : 'Audio', item.year, item.creator].filter(Boolean).join(' · ');
+    sub.textContent = [item.video ? 'Video' : 'Audio', item.year, item.byline || item.creator].filter(Boolean).join(' · ');
     body.appendChild(sub);
     row.appendChild(body);
     if(!item.video){
@@ -58225,17 +58229,59 @@
   }
   // Send a search waiting on the typing pause right away (the Go / Enter key).
   function flushSearchRemote(){ if(searchRemoteRun){ clearTimeout(searchRemoteTimer); searchRemoteRun(); } }
+  // Build 808 (Mark: "MCR Songs" above Mariah Carey titles): every title match comes before any
+  // artist-only match, over all batches. archive.org is asked for the titles until they run out,
+  // then for the rest; rows already listed never move. The answer carries by, page and total for
+  // the part it ended in.
+  function archiveTitlesFirst(q, pq, by, page){
+    by = by || 'title';
+    return archiveSearchItems(q, null, page, by).then(function(items){
+      var list = by === 'title' ? rankByMatch(items, function(it){ return it.title; }, pq) : items;
+      if(by === 'creator'){
+        // their own releases ahead of ones where they're listed after someone else
+        var own = [], shared = [];
+        items.forEach(function(it){
+          var m = archiveArtistMatch(it, q);
+          it.byline = m.byline;
+          (m.at === 0 ? own : shared).push(it);
+        });
+        list = own.concat(shared);
+      }
+      list.by = by; list.page = items.page; list.total = items.total;
+      if(by !== 'title' || archiveHasMore(items.total, items.page)) return list;
+      return archiveTitlesFirst(q, pq, 'creator', 1).then(function(rest){
+        var both = list.concat(rest);
+        both.by = rest.by; both.page = rest.page; both.total = rest.total;
+        return both;
+      }, function(err){ if(!list.length) throw err; return list; });
+    });
+  }
+  // For an artist-only match: where the searched name is among the artists (at), and the artists
+  // with that one first (byline), so the row shows why it's there.
+  function archiveArtistMatch(item, q){
+    var names = item.creators || String(item.creator || '').split(/\s*[,;]\s*/);
+    var words = normalizeForMatch(q).split(' ');
+    for(var i = 0; i < names.length; i++){
+      var n = ' ' + normalizeForMatch(names[i]) + ' ';
+      if(words.every(function(w){ return n.indexOf(' ' + w + ' ') !== -1; })){
+        return { at: i, byline: [names[i]].concat(names.slice(0, i), names.slice(i + 1)).filter(Boolean).join(', ') };
+      }
+    }
+    // "Carey, Mariah": split apart above, and still theirs
+    var first = ' ' + normalizeForMatch(item.creator) + ' ';
+    return { at: words.every(function(w){ return first.indexOf(' ' + w + ' ') !== -1; }) ? 0 : -1, byline: '' };
+  }
   // Build 386: also asked again (page 1) when All / Albums / Songs / Video changes.
   function searchArchiveFor(st, remoteQ, pq){
     var ask = st.archiveAsk = (st.archiveAsk || 0) + 1;
     function stale(){ return lastSearch !== st || st.archiveAsk !== ask; }
     st.archivePending = true;
-    return archiveSearchItems(remoteQ).then(function(items){
+    return archiveTitlesFirst(remoteQ, pq).then(function(items){
       if(stale()) return;
-      st.archive = rankByMatch(items.filter(function(it){
+      st.archive = items.filter(function(it){
         return !pq.phrases.length || matchesQuery([it.title, it.creator], { terms: [], phrases: pq.phrases });
-      }), function(it){ return it.title; }, pq);
-      st.archiveTotal = items.total; st.archivePage = items.page || 1; st.archiveRemoteQ = remoteQ;
+      });
+      st.archiveTotal = items.total; st.archivePage = items.page || 1; st.archiveRemoteQ = remoteQ; st.archiveBy = items.by;
       st.archivePending = false;
       if(searchState === st) applySearchResults();
     })['catch'](function(){
@@ -58349,7 +58395,7 @@
         var next = (st.archivePage || 1) + 1;
         var pq = parseSearchQuery(st.q || '');
         var asked = st.archiveAsk;
-        return archiveSearchItems(st.archiveRemoteQ || plainSearchText(st.q || ''), null, next).then(function(more){
+        return archiveTitlesFirst(st.archiveRemoteQ || plainSearchText(st.q || ''), pq, st.archiveBy, next).then(function(more){
           if(st.archiveAsk !== asked) return;
           var have = {};
           (st.archive || []).forEach(function(it){ have[it.id] = true; });
@@ -58358,6 +58404,7 @@
           });
           st.archive = (st.archive || []).concat(add);
           st.archivePage = more.page || next;
+          st.archiveBy = more.by;
           st.archiveTotal = more.total || st.archiveTotal;
           append();
         });
