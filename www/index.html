@@ -1177,7 +1177,6 @@
       min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:9px; background:var(--accent);
       color:var(--accent-text); font-size:11px; display:inline-flex; align-items:center; justify-content:center;
     }
-    .search-scope-meta{ padding:10px 2px 0; font-size:12px; color:var(--text-dim); }
     /* Every cover in the results is the same 56px square, so the titles line up (build 782). */
     body.search-open.search-view #stationsGrid .song-row .song-row-art.video-result-art,
     body.search-open.search-view #stationsGrid .song-row .song-row-art.video-result-art.wide{
@@ -56541,21 +56540,20 @@
   // ---------- Build 804 (Mark): real covers for archive.org audio, never the waveform ----------
   // In order: a picture uploaded with the item; the matching release or song cover (Deezer, Apple
   // only when Deezer can't be reached); the artist's photo; else Amplify's own placeholder.
-  // The services are spared: one item is looked up at a time, at least IA_COVER_GAP between
+  // The services are spared: one item is looked up at a time, at least 350 ms between
   // requests, only for rows near the screen and what is playing; every answer is kept on the phone;
   // a failed or "busy" request stops all lookups for a minute.
-  var IA_COVER_KEY = 'amplifyArchiveCovers', IA_COVER_GAP = 350, IA_MISS_DAYS = 14;
   var iaCovers, iaCoverQ, iaCoverWait, iaPics, iaCoverBusy, iaCoverSaveTimer, iaCoverRest, iaCoverPacer;
   function iaCoverState(){
     if(iaCovers) return iaCovers;
-    try{ iaCovers = JSON.parse(localStorage.getItem(IA_COVER_KEY) || '{}') || {}; }catch(e){ iaCovers = {}; }
+    try{ localStorage.removeItem('amplifyArchiveCovers'); iaCovers = JSON.parse(localStorage.getItem('amplifyArchiveCovers2') || '{}') || {}; }catch(e){ iaCovers = {}; }
     iaCoverQ = []; iaCoverWait = {}; iaPics = iaPics || {}; iaCoverBusy = false; iaCoverRest = 0;
-    iaCoverPacer = pacer(IA_COVER_GAP);
+    iaCoverPacer = pacer(350);
     return iaCovers;
   }
   function iaCoverKnown(id){
     var c = iaCoverState()[id];
-    if(c && !c.u && Date.now() - c.t > IA_MISS_DAYS * 86400000) return null;
+    if(c && !c.u && Date.now() - c.t > 14 * 86400000) return null;
     return c || null;
   }
   function iaCoverShown(id){ var c = iaCoverKnown(id); return c ? c.u : ''; }
@@ -56572,75 +56570,96 @@
     if(Number(pics[0].size) > 3 * 1024 * 1024) return archiveArtUrl(id);
     return 'https://archive.org/download/' + encodeURIComponent(id) + '/' + String(pics[0].name).split('/').map(encodeURIComponent).join('/');
   }
-  // The artist and release names an upload's title and creator suggest.
-  function iaNameGuess(title, creator){
-    var t = String(title || '').replace(/_/g, ' ');
-    var quoted = /["“]([^"”]{2,60})["”]/.exec(t);
-    function clean(x){
-      return String(x || '').replace(/[\(\[\{][^\)\]\}]*[\)\]\}]?/g, ' ')
-        .replace(/\b(multi[\s-]?tracks?|stems|full album|vinyl(\s?rip)?|cd\s?rip|flac|mp3|\d{3}\s?kbps|official(\s?audio)?|remaster(ed)?|deluxe(\s?edition)?|the single|single|promo)\b/ig, ' ')
-        .replace(/["“”]/g, ' ').replace(/\b(19|20)\d\d\b\s*$/, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–—:|.]+|[\s\-–—:|.]+$/g, '');
-    }
-    var parts = t.split(/\s+[-–—|:]\s+|\s*[–—|]\s*/).map(clean).filter(Boolean);
-    var who = clean(creator), whoKey = normTitle(who), pairs = [];
-    function add(a, n){
-      if(a && n && normTitle(a) && normTitle(n) && normTitle(a) !== normTitle(n)) pairs.push({ artist: a, name: n });
-    }
-    var rest = parts.filter(function(x){ return normTitle(x) !== whoKey; });
-    if(quoted) add(who, clean(quoted[1]));
-    add(who, rest[0]);
-    if(rest.length === parts.length && parts.length > 1) add(parts[0], parts[1]);
-    var seen = {};
-    pairs = pairs.filter(function(x){ var k = normTitle(x.artist) + '|' + normTitle(x.name); if(seen[k]) return false; seen[k] = 1; return true; }).slice(0, 2);
-    var names = [who].concat(parts.length > 1 ? [parts[0]] : []).filter(function(x, i, a){ return x && a.indexOf(x) === i; });
-    return { pairs: pairs, artists: names.slice(0, 2), title: t };
+  // Build 805 (Mark: only placeholders): uploads are named every which way ("Janet Jackson (All For
+  // You)", often with no artist given), so the title isn't split into parts. The words are searched
+  // for, and a result counts when its artist is named by the upload and its song or album is too.
+  function iaWords(s){
+    return String(s || '').toLowerCase().replace(/['’`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9À-ɏͰ-￿]+/g, ' ').trim();
   }
-  function iaSameArtist(a, b){ var x = normTitle(a), y = normTitle(b); return !!x && !!y && (x === y || normTitle(mainArtistOf(a)) === y || x === normTitle(mainArtistOf(b))); }
-  function iaSameName(a, b){ var x = normTitle(String(a || '').replace(/[\(\[][^\)\]]*[\)\]]/g, '')); return !!x && x === normTitle(b); }
+  function iaHas(hay, needle){ return !!needle && (' ' + hay + ' ').indexOf(' ' + needle + ' ') !== -1; }
+  function iaUpload(item){
+    var drop = /\b(multi tracks?|multitracks?|stems|full album|official|audio|flac|mp3|\d{3} ?kbps|kbps|vinyl( rip)?|cd rip|remaster(ed)?|the single|single|promo|hq|(19|20)\d\d)\b/g;
+    var title = iaWords(item.title).replace(drop, ' ').replace(/\s+/g, ' ').trim();
+    var who = iaWords(item.creator);
+    if(/^(unknown|various|anonymous|n a$)/.test(who)) who = '';
+    var q = (who && !iaHas(title, who) ? who + ' ' : '') + title;
+    return { title: title, who: who, q: q.split(' ').slice(0, 10).join(' ') };
+  }
+  // how much of the upload's name a song or album title accounts for (0 = not named)
+  function iaNamed(rest, name){
+    var best = 0;
+    [name, String(name || '').replace(/[\(\[][^\)\]]*[\)\]]/g, ' ')].forEach(function(n){
+      var w = iaWords(n);
+      if(!w) return;
+      // one short word ("If", "Go") has to be all there is
+      var ok = w.indexOf(' ') === -1 ? rest === w || (w.length >= 5 && iaHas(rest, w)) : iaHas(rest, w);
+      if(ok && w.length > best) best = w.length;
+    });
+    return best;
+  }
+  // list: [{ artist, song, album, art, photo }] -> { art } for the release, { photo } for the artist
+  function iaMatch(up, list){
+    var art = '', score = 0, photo = '';
+    list.forEach(function(r){
+      var a = iaWords(r.artist);
+      if(!a || !(iaHas(up.title, a) || up.who === a)) return;
+      if(!photo && r.photo) photo = r.photo;
+      var rest = (' ' + up.title + ' ').replace(' ' + a + ' ', ' ').replace(/\s+/g, ' ').trim();
+      var n = Math.max(iaNamed(rest, r.album), iaNamed(rest, r.song));
+      // the song's own release ahead of a compilation it also appears on
+      if(n && COMPILATION_RE.test(r.album || '') && !iaNamed(rest, r.album)) n -= 0.5;
+      if(n > score && r.art){ score = n; art = r.art; }
+    });
+    return { art: art, photo: photo };
+  }
+  function iaPic(u){ return u && !/\/(cover|artist)\/\//.test(u) ? u : ''; }
   function iaDeezer(path){
     return iaCoverPacer(function(){ return deezerAsk('https://api.deezer.com/' + path); }).then(function(d){ return (d && d.data) || []; });
   }
-  function iaReleaseCover(pair){
-    var q = encodeURIComponent(pair.artist + ' ' + pair.name);
-    return iaDeezer('search/album?limit=15&q=' + q).then(function(list){
-      var hit = list.filter(function(r){ return r && r.artist && iaSameArtist(r.artist.name, pair.artist) && iaSameName(r.title, pair.name) && r.cover_big && !/\/cover\/\//.test(r.cover_big); })[0];
-      if(hit) return hit.cover_big;
-      return iaDeezer('search?limit=25&q=' + q).then(function(songs){
-        var found = songs.filter(function(r){ return r && r.artist && r.album && iaSameArtist(r.artist.name, pair.artist) && iaSameName(r.title, pair.name) && r.album.cover_big && !/\/cover\/\//.test(r.album.cover_big); });
-        var own = found.filter(function(r){ return !COMPILATION_RE.test(r.album.title || ''); })[0] || found[0];
-        return own ? own.album.cover_big : '';
-      });
-    });
-  }
-  function iaArtistPhoto(name, title){
-    return iaDeezer('search/artist?limit=5&q=' + encodeURIComponent(name)).then(function(list){
-      // a creator that isn't named in the title may just be whoever uploaded it, so only a
-      // well-followed artist of that exact name counts
-      var inTitle = normTitle(title).indexOf(normTitle(name)) !== -1;
-      var hit = list.filter(function(r){ return r && normTitle(r.name) === normTitle(name) && r.picture_big && !/\/artist\/\//.test(r.picture_big) && (inTitle || r.nb_fan >= 5000); })[0];
-      return hit ? hit.picture_big : '';
+  function iaRows(list){
+    return list.filter(function(r){ return r && r.artist; }).map(function(r){
+      var al = r.album || r;
+      return { artist: r.artist.name, song: r.album ? r.title : '', album: al.title, art: iaPic(al.cover_big), photo: iaPic(r.artist.picture_big) };
     });
   }
   function iaFindCover(item){
-    var g = iaNameGuess(item.title, item.creator), i = 0, j = 0;
-    function release(){
-      if(i >= g.pairs.length) return Promise.resolve('');
-      return iaReleaseCover(g.pairs[i++]).then(function(u){ return u || release(); });
-    }
-    function photo(){
-      if(j >= g.artists.length) return Promise.resolve('');
-      return iaArtistPhoto(g.artists[j++], g.title).then(function(u){ return u || photo(); });
-    }
-    return release().then(function(u){ return u || photo(); }, function(err){
-      // Deezer can't be reached: Apple is asked once about the release (it allows far fewer requests)
-      var pair = g.pairs[0];
-      if(!pair || itunesCoolingDown()) throw err;
-      return itunesPace(function(){ return itunesJsonpNow(ITUNES_BASE + '/search?media=music&entity=album&limit=10&country=US&term=' + encodeURIComponent(pair.artist + ' ' + pair.name), 12000); }).then(function(d){
-        var hit = ((d && d.results) || []).filter(function(r){ return iaSameArtist(r.artistName, pair.artist) && iaSameName(String(r.collectionName || '').replace(/ - (single|ep)$/i, ''), pair.name) && r.artworkUrl100; })[0];
-        if(!hit) throw err;   // not a miss: Deezer was never asked
-        return hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.');
+    var up = iaUpload(item), photo = '';
+    if(!up.title) return Promise.resolve('');
+    var q = encodeURIComponent(up.q);
+    function look(path){
+      return iaDeezer(path).then(function(list){
+        var m = iaMatch(up, iaRows(list));
+        if(m.photo && !photo) photo = m.photo;
+        return m.art;
       });
-    });
+    }
+    // The artist alone, when neither search named one: the creator, else the title's first words.
+    function artistOnly(){
+      if(photo) return Promise.resolve(photo);
+      var name = up.who || up.title.split(' ').slice(0, 2).join(' ');
+      return iaDeezer('search/artist?limit=5&q=' + encodeURIComponent(name)).then(function(list){
+        var hit = list.filter(function(r){
+          var a = r && iaWords(r.name);
+          // a creator the title doesn't name may only be the uploader: it must be well followed
+          return a && iaPic(r.picture_big) && (up.title.indexOf(a + ' ') === 0 || up.title === a || (a === up.who && (iaHas(up.title, a) || r.nb_fan >= 5000)));
+        })[0];
+        return hit ? hit.picture_big : '';
+      });
+    }
+    return look('search?limit=25&q=' + q)
+      .then(function(u){ return u || look('search/album?limit=15&q=' + q); })
+      .then(function(u){ return u || artistOnly(); })
+      ['catch'](function(err){
+        // Deezer can't be reached: Apple is asked once (it allows far fewer requests)
+        if(itunesCoolingDown()) throw err;
+        return itunesPace(function(){ return itunesJsonpNow(ITUNES_BASE + '/search?media=music&entity=song&limit=15&country=US&term=' + q, 12000); }).then(function(d){
+          var m = iaMatch(up, ((d && d.results) || []).map(function(r){
+            return { artist: r.artistName, song: r.trackName, album: r.collectionName, art: r.artworkUrl100 ? r.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '' };
+          }));
+          if(!m.art) throw err;   // not a miss: Deezer was never asked
+          return m.art;
+        });
+      });
   }
   function iaCoverSave(){
     clearTimeout(iaCoverSaveTimer);
@@ -56648,36 +56667,38 @@
     iaCoverSaveTimer = setTimeout(function(){
       var m = iaCovers, keys = Object.keys(m);
       if(keys.length > 2000) keys.sort(function(a, b){ return m[a].t - m[b].t; }).slice(0, keys.length - 2000).forEach(function(k){ delete m[k]; });
-      try{ localStorage.setItem(IA_COVER_KEY, JSON.stringify(m)); }catch(e){}
+      try{ localStorage.setItem('amplifyArchiveCovers2', JSON.stringify(m)); }catch(e){}
     }, 600);
   }
   function iaCoverNext(){
-    if(iaCoverBusy || !iaCoverQ.length || Date.now() < iaCoverRest) return;
+    if(iaCoverBusy || !iaCoverQ.length) return;
+    if(Date.now() < iaCoverRest){ setTimeout(iaCoverNext, iaCoverRest - Date.now() + 50); return; }
     iaCoverBusy = true;
     var item = iaCoverQ.shift(), id = item.id;
-    function done(url, keep){
+    function done(url){
       var waiting = iaCoverWait[id] || [];
       delete iaCoverWait[id];
       iaCoverBusy = false;
-      if(keep){
-        iaCovers[id] = { u: url, t: Date.now() };
-        iaCoverSave();
-        waiting.forEach(function(fn){ try{ fn(url); }catch(e){} });
-        iaCoverArrived(id, url);
-      }
+      iaCovers[id] = { u: url, t: Date.now() };
+      iaCoverSave();
+      waiting.forEach(function(fn){ try{ fn(url); }catch(e){} });
+      iaCoverArrived(id, url);
       iaCoverNext();
     }
-    function failed(){
-      // rest a minute rather than keep asking a service that isn't answering
-      iaCoverRest = Date.now() + 60000;
-      setTimeout(iaCoverNext, 60500);
-      done('', false);
+    // tried once more at the end of the line; nothing is saved for it
+    function failed(rest){
+      iaCoverBusy = false;
+      if(rest) iaCoverRest = Date.now() + 30000;
+      item.tries = (item.tries || 0) + 1;
+      if(item.tries < 2) iaCoverQ.push(item); else delete iaCoverWait[id];
+      iaCoverNext();
     }
     iaInfoFor({ id: id, title: item.title, creator: item.creator, video: false }, function(info){
-      if(!info){ failed(); return; }
+      if(!info){ failed(false); return; }
       var own = info.pic != null ? info.pic : (iaPics[id] || '');
-      if(own){ done(own, true); return; }
-      iaFindCover(item).then(function(u){ done(u ? secureUrl(u) : '', true); }, failed);
+      if(own){ done(own); return; }
+      // a service that isn't answering is left alone for a while
+      iaFindCover(item).then(function(u){ done(u ? secureUrl(u) : ''); }, function(){ failed(true); });
     });
   }
   // Asks for an item's cover; fn(url) once it is known ('' = none: the placeholder stays).
@@ -58314,9 +58335,6 @@
       var tab = searchTabs.querySelector('[data-group="' + group.id + '"]');
       if(tab) fillSearchTab(tab, group, items.length);
       setResultCount(items.length, group.noun);
-      // Build 804 (Mark: "Archive (41)" over "16 results"): the line under the tabs counts these too.
-      var meta = searchTabs.querySelector('.search-scope-meta');
-      if(meta) meta.textContent = searchMetaText();
       searchMoreLine(group);
     }
     if(group.id === 'archive' && archiveHasMore(st.archiveTotal || 0, st.archivePage || 1)){
@@ -58903,11 +58921,6 @@
     applySearchResults();
     if(document.getElementById('searchFilterOverlay') && document.getElementById('searchFilterOverlay').classList.contains('open')) renderSearchFilterSheet();
   }
-  function searchMetaText(){
-    var st = searchState, total = searchActiveTotal();
-    var pending = st && (st.pending || st.podcastsPending || st.archivePending);
-    return total + (total === 1 ? ' result' : ' results') + (pending ? ' so far' : '') + (st && st.tab === 'top' ? ', best matches first' : '');
-  }
   function buildSearchScopeBar(available){
     var st = searchState;
     var bar = document.createElement('div');
@@ -58929,10 +58942,6 @@
     row.appendChild(fb);
     row.appendChild(seg);
     bar.appendChild(row);
-    var meta = document.createElement('div');
-    meta.className = 'search-scope-meta';
-    meta.textContent = searchMetaText();
-    bar.appendChild(meta);
     return bar;
   }
   function openSearchFilterSheet(){
