@@ -1770,7 +1770,7 @@
   .nph-card .nph-play, .nph-edit .nph-play{ display:none !important; }
   .home-hero.nph-card .nph-art img, .home-hero.nph-edit .nph-art img{ object-position:center center; }
   .home-hero.nph-edit .nph-slide{ background:none; overflow:visible; }
-  .home-hero.nph-edit .nph-media{ aspect-ratio:4 / 3; border-radius:var(--r-tile, 8.5px) !important; order:1; box-shadow:var(--shadow); }
+  .home-hero.nph-edit .nph-media{ aspect-ratio:1 / 1;   /* build 811 (Mark): square covers */ border-radius:var(--r-tile, 8.5px) !important; order:1; box-shadow:var(--shadow); }
   .nph-edit .nph-body{ order:2; flex:1 1 auto; padding:10px 2px 0; align-items:flex-start; }
   .nph-edit .nph-text{ text-shadow:none; text-align:left; }
   .nph-edit .nph-kicker{ color:var(--text-dim); font-size:10.5px; margin-bottom:3px; }
@@ -10496,7 +10496,7 @@
           <button type="button" class="theme-opt" data-carousel-opt="slides"><span>Slides</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="68" height="40" rx="5" fill="currentColor" fill-opacity=".28"/><rect x="26" y="6" width="20" height="2" rx="1" fill="currentColor" fill-opacity=".6"/><rect x="8" y="26" width="30" height="4.5" rx="2" fill="currentColor" fill-opacity=".9"/><rect x="8" y="33" width="19" height="3" rx="1.5" fill="currentColor" fill-opacity=".6"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="flow"><span>Flow</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><polygon points="3,11 18,8 18,28 3,25" fill="currentColor" fill-opacity=".4"/><polygon points="69,11 54,8 54,28 69,25" fill="currentColor" fill-opacity=".4"/><rect x="23" y="5" width="26" height="26" rx="3" fill="currentColor" fill-opacity=".8"/><rect x="23" y="33" width="26" height="5" rx="2" fill="currentColor" fill-opacity=".2"/><rect x="29" y="40" width="14" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".6"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="card"><span>Card</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="4" y="2" width="38" height="40" rx="5" fill="currentColor" fill-opacity=".3"/><path d="M9 2h28a5 5 0 0 1 5 5v19H4V7a5 5 0 0 1 5-5z" fill="currentColor" fill-opacity=".6"/><rect x="13" y="30" width="20" height="3.5" rx="1.7" fill="currentColor" fill-opacity=".9"/><rect x="16" y="36" width="14" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".6"/><rect x="46" y="2" width="22" height="40" rx="5" fill="currentColor" fill-opacity=".18"/></svg></button>
-          <button type="button" class="theme-opt" data-carousel-opt="edit"><span>Editorial</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="5" y="4" width="11" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".5"/><rect x="5" y="9" width="28" height="4.5" rx="2" fill="currentColor" fill-opacity=".9"/><rect x="5" y="17" width="42" height="25" rx="4" fill="currentColor" fill-opacity=".5"/><rect x="51" y="9" width="15" height="4.5" rx="2" fill="currentColor" fill-opacity=".4"/><rect x="51" y="17" width="19" height="25" rx="4" fill="currentColor" fill-opacity=".22"/></svg></button>
+          <button type="button" class="theme-opt" data-carousel-opt="edit"><span>Covers</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="5" y="4" width="11" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".5"/><rect x="5" y="9" width="28" height="4.5" rx="2" fill="currentColor" fill-opacity=".9"/><rect x="5" y="17" width="42" height="25" rx="4" fill="currentColor" fill-opacity=".5"/><rect x="51" y="9" width="15" height="4.5" rx="2" fill="currentColor" fill-opacity=".4"/><rect x="51" y="17" width="19" height="25" rx="4" fill="currentColor" fill-opacity=".22"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="none"><span>None</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="6" y="6" width="60" height="32" rx="5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2" stroke-dasharray="4 3"/><path d="M24 34L48 10" stroke="currentColor" stroke-opacity=".7" stroke-width="2.4" stroke-linecap="round"/></svg></button>
         </div>
       </div>
@@ -10511,7 +10511,7 @@
         </div>
       <div id="carouselEditOpts" hidden>
         <div class="settings-row">
-          <div class="set-text"><span class="settings-label" id="carouselTextPosLabel">Text position</span><span class="set-desc">Where Editorial puts the details</span></div>
+          <div class="set-text"><span class="settings-label" id="carouselTextPosLabel">Text position</span><span class="set-desc">Where Covers puts the details</span></div>
           <select class="settings-select" id="carouselTextPosSelect" aria-labelledby="carouselTextPosLabel">
             <option value="below">Below the cover</option>
             <option value="above">Above the cover</option>
@@ -62446,6 +62446,8 @@
       if(prog){ o.line = prog[0]; o.line2 = prog[1] || ''; if(!heroCardsOn()) { o.line = prog.join(' \u00b7 '); o.line2 = ''; } }
       else o.line = stationLastSongText(item);
     }
+    // Build 811 (Mark): Covers (the look once called Editorial) keeps one line under the title.
+    if(carouselCfg.mode === 'edit' && o.line2){ o.line = [o.line, o.line2].filter(Boolean).join(' \u00b7 '); o.line2 = ''; }
     return o;
   }
   function buildHeroSlide(item){
@@ -63164,7 +63166,7 @@
     });
     // Build 619 (Mark): Reset Slides / Reset Cover Flow clears every entry (after a dialog).
     var resetBtn = document.getElementById('carouselResetBtn');
-    function resetLabel(){ return carouselCfg.mode === 'flow' ? 'Reset Cover Flow' : carouselCfg.mode === 'none' ? 'Reset Carousel' : carouselCfg.mode === 'card' ? 'Reset Cards' : carouselCfg.mode === 'edit' ? 'Reset Editorial' : 'Reset Slides'; }
+    function resetLabel(){ return carouselCfg.mode === 'flow' ? 'Reset Cover Flow' : carouselCfg.mode === 'none' ? 'Reset Carousel' : carouselCfg.mode === 'card' ? 'Reset Cards' : carouselCfg.mode === 'edit' ? 'Reset Covers' : 'Reset Slides'; }
     function paintReset(){ if(resetBtn) resetBtn.textContent = resetLabel(); }
     if(resetBtn) resetBtn.addEventListener('click', function(){
       var what = carouselCfg.mode === 'flow' ? 'Cover Flow' : carouselCfg.mode === 'none' ? 'the carousel' : heroCardsOn() ? 'the cards' : 'the slides';
