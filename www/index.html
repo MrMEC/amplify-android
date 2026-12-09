@@ -1016,7 +1016,7 @@
   /* Build 812: Rolodex */
   .rolo{ position:relative; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
   .rolo[hidden], .rolo [hidden]{ display:none !important; }
-  .rolo-head{ height:46px; margin:0 0 10px; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .rolo-head{ height:56px; margin:0 0 6px; overflow:hidden; box-sizing:border-box; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
   .rolo-title, .rolo-sub{ max-width:100%; width:100%; white-space:nowrap; overflow:hidden; line-height:1.25; }
   .rolo-title{ margin:0; font-family:inherit; font-weight:700; font-size:20px; color:var(--text); }
   .rolo-sub{ font-size:14px; color:var(--text-dim, var(--muted)); }
@@ -24176,6 +24176,7 @@
       head.classList.toggle('rolo-head-open', sel >= 0);
       if(sel >= 0){ head.setAttribute('role', 'button'); head.tabIndex = 0; } else { head.removeAttribute('role'); head.removeAttribute('tabindex'); }
       fitText(titleEl, 20, 13); fitText(subEl, 14, 11);
+      head.style.justifyContent = titleEl.classList.contains('rolo-wrap') || subEl.classList.contains('rolo-wrap') ? 'flex-start' : '';
     }
     // One line each, shrunk to fit before anything wraps (a name is never cut off).
     function fitText(el, max, min){
@@ -25615,7 +25616,7 @@
         if(rolo) return rolo;
         rolo = createRolodex(cfpHost, {
           key: rkey,
-          width: function(w, h){ return Math.min(w * .82, (h - 58) / (ROLO_UP + ROLO_DOWN), 300); },
+          width: function(w, h){ return Math.min(w * .82, (h - 62) / (ROLO_UP + ROLO_DOWN), 300); },
           paint: function(face, al){
             if(al.srcEl){
               var node = al.srcEl.querySelector ? (al.srcEl.querySelector('.tile-art') || al.srcEl) : al.srcEl;
