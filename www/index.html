@@ -58238,19 +58238,23 @@
     return archiveSearchItems(q, null, page, by).then(function(items){
       var list = by === 'title' ? rankByMatch(items, function(it){ return it.title; }, pq) : items;
       if(by === 'creator'){
-        // their own releases ahead of ones where they're listed after someone else
-        var own = [], shared = [];
+        // first any whose title has the words after all ("Mariah Carey's ..." isn't a title match to
+        // archive.org), then their own releases, then ones where they're listed after someone else
+        var named = [], own = [], shared = [];
+        var words = normalizeForMatch(q).split(' ');
         items.forEach(function(it){
-          var m = archiveArtistMatch(it, q);
+          var m = archiveArtistMatch(it, q), t = ' ' + normalizeForMatch(it.title) + ' ';
           it.byline = m.byline;
-          (m.at === 0 ? own : shared).push(it);
+          (words.every(function(w){ return t.indexOf(' ' + w + ' ') !== -1; }) ? named : m.at === 0 ? own : shared).push(it);
         });
-        list = own.concat(shared);
+        list = named.concat(own, shared);
       }
       list.by = by; list.page = items.page; list.total = items.total;
       if(by !== 'title' || archiveHasMore(items.total, items.page)) return list;
       return archiveTitlesFirst(q, pq, 'creator', 1).then(function(rest){
-        var both = list.concat(rest);
+        var have = {};
+        list.forEach(function(it){ have[it.id] = true; });
+        var both = list.concat(rest.filter(function(it){ return !have[it.id]; }));
         both.by = rest.by; both.page = rest.page; both.total = rest.total;
         return both;
       }, function(err){ if(!list.length) throw err; return list; });
