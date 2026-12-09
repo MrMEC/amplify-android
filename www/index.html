@@ -1749,6 +1749,7 @@
     scrollbar-width:none; -ms-overflow-style:none; overscroll-behavior-x:contain; outline:none; }
   html[data-theme="light"] .nph-track{ box-shadow:0 10px 28px rgba(0,0,0,.16); }
   .nph-track::-webkit-scrollbar{ display:none; }
+  .home-hero.nph-edit .nph-track{ scroll-snap-type:x proximity; }
   .nph-track.dragging{ scroll-snap-type:none; cursor:grabbing; user-select:none; }
   /* Every slide is the card's height; the text sits at its foot on the blur. */
   .nph-slide{ flex:0 0 100%; min-width:0; position:relative; scroll-snap-align:start; scroll-snap-stop:always;
@@ -10394,6 +10395,13 @@
           <option value="off">Hide</option>
         </select>
       </div>
+      <div class="settings-row">
+        <div class="set-text"><span class="settings-label" id="libViewLabel">Library view button</span><span class="set-desc">What the button beside the Library filter opens</span></div>
+        <select class="settings-select" id="libViewSelect" aria-labelledby="libViewLabel">
+          <option value="flow">Cover Flow</option>
+          <option value="rolo">Rolodex</option>
+        </select>
+      </div>
       <!-- Build 356 (Mark): Library Cleanup, the whole library checked for missing tags and covers. -->
       <button type="button" class="settings-row set-link-row" id="cleanupOpenBtn">
         <span class="set-text"><span class="settings-label">Library Cleanup</span><span class="set-desc">Find songs with missing tags and albums without a good cover, and fix them</span></span>
@@ -10562,13 +10570,6 @@
         <select class="settings-select" id="carouselHeadingSelect" aria-labelledby="carouselHeadingLabel">
           <option value="off">Off</option>
           <option value="on">On</option>
-        </select>
-      </div>
-      <div class="settings-row">
-        <div class="set-text"><span class="settings-label" id="libViewLabel">Library view button</span><span class="set-desc">What the button beside the Library filter opens</span></div>
-        <select class="settings-select" id="libViewSelect" aria-labelledby="libViewLabel">
-          <option value="flow">Cover Flow</option>
-          <option value="rolo">Rolodex</option>
         </select>
       </div>
       <div class="settings-row settings-row--stack car-reset-row">
@@ -24173,7 +24174,8 @@
       }
     }
     function setHead(){
-      var o = sel >= 0 && items[sel] ? hooks.info(items[sel]) : hooks.head(items.length);
+      var fi = sel >= 0 ? sel : Math.round(pos);
+      var o = items[fi] ? hooks.info(items[fi]) : hooks.head(items.length);
       titleEl.textContent = o.title || '';
       subEl.textContent = o.sub || '';
       head.classList.toggle('rolo-head-open', sel >= 0);
@@ -24240,8 +24242,10 @@
     }
     function move(p, quiet){
       if(!quiet && Math.round(p) !== Math.round(pos) && p > -.5 && p < items.length - .5) tick();
+      var was = Math.round(pos);
       pos = p;
       render();
+      if(sel < 0 && Math.round(p) !== was && items.length) setHead();
     }
     function stopSpin(){ if(raf){ cancelAnimationFrame(raf); raf = 0; } }
     // Coasts from where the finger left it and comes to rest on a whole cover.
@@ -25744,6 +25748,7 @@
       if(cfpHost._h !== h || cfpHost.style.height !== h + 'px' || Math.abs(cfpHost.offsetHeight - h) > 1){ cfpHost._h = h; cfpHost.style.height = h + 'px'; }
     };
     var CFP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><mask id="cfIcoMask3"><rect width="24" height="24" fill="#fff"/><path fill="#000" d="M10.6 8.2l4.6-1.1v6.6a1.7 1.5 0 1 1-1-1.35V9.4l-2.6.65v4.85a1.7 1.5 0 1 1-1-1.35z"/></mask></defs><rect x="6.6" y="5" width="10.8" height="14" rx="1" fill="currentColor" mask="url(#cfIcoMask3)"/><rect x="3.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="18.6" y="6.6" width="1.8" height="10.8" fill="currentColor"/><rect x="1" y="8.4" width="1.5" height="7.2" fill="currentColor"/><rect x="21.5" y="8.4" width="1.5" height="7.2" fill="currentColor"/></svg>';
+    var ROLO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-opacity=".45" d="M9 2.5h6l-.5 2.5h-5z"/><path fill="currentColor" fill-opacity=".6" d="M7.6 5.6h8.8l-.7 3.2H8.3z"/><path fill="currentColor" fill-opacity=".8" d="M6 9.4h12l-1 4.2H7z"/><path fill="currentColor" d="M3.8 14.4h16.4l-1.6 6.4H5.4z"/></svg>';
     var cfpMakeBtn = function(){
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'sf-cfbtn'; b.title = 'Cover Flow';
@@ -25803,6 +25808,7 @@
       var all = stationsGrid ? stationsGrid.querySelectorAll('.sf-cfbtn') : [b];
       Array.prototype.forEach.call(all, function(x){
         if(x.classList.contains('on') !== on) x.classList.toggle('on', on);
+        if(x._ico !== libViewRolo){ x._ico = libViewRolo; x.innerHTML = libViewRolo ? ROLO_SVG : CFP_SVG; }
         var hide = x !== b;
         if((x.style.display === 'none') !== hide) x.style.display = hide ? 'none' : '';
         if(x.getAttribute('aria-label') !== lbl){ x.setAttribute('aria-label', lbl); x.title = vn; x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
@@ -63525,6 +63531,18 @@
   window.addEventListener('resize', function(){ if(carouselCfg.mode === 'card' || carouselCfg.mode === 'edit'){ heroSyncCardW(); heroFitSoon(); } });
   function heroFitSoon(){ requestAnimationFrame(function(){ fitHeroTitles(); }); }
   (function(){ var g = document.getElementById('favoritesGrid'); if(g && window.MutationObserver) new MutationObserver(function(){ if(carouselCfg.mode === 'card' || carouselCfg.mode === 'edit'){ heroSyncCardW(); heroFitSoon(); } }).observe(g, { childList: true }); })();
+  // Build 815 (Mark): Covers scrolls faster -- a swipe moves the row about 1.7x the finger's distance.
+  (function(){
+    if(!npHeroTrack) return;
+    var lx = null;
+    npHeroTrack.addEventListener('touchstart', function(e){ lx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+    npHeroTrack.addEventListener('touchmove', function(e){
+      if(lx === null || carouselCfg.mode !== 'edit' || e.touches.length !== 1) return;
+      var x = e.touches[0].clientX, dx = x - lx; lx = x;
+      npHeroTrack.scrollLeft -= dx * 0.7;
+    }, { passive: true });
+    npHeroTrack.addEventListener('touchend', function(){ lx = null; }, { passive: true });
+  })();
   function applyCarousel(prevMode){
     if(!npHero || !npHeroTrack) return;
     var hd = document.getElementById('npHeroHeading'); if(hd) hd.hidden = !carouselCfg.heading;   // build 643: Show heading
