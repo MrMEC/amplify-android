@@ -57518,8 +57518,9 @@
     });
   }
   // ---------- Download to Library (build 379, Mark) ----------
-  // An archive.org item is saved onto the phone and joins the library: audio into a music
-  // folder (Archive.org/<Creator - Title>/, its songs and its cover), a film or show into a
+  // An archive.org item is saved onto the phone and joins the library: audio straight into a
+  // music folder (build 810: an album in its own <Creator - Title>/ folder there, with its cover;
+  // a single song as a file in the music folder itself), a film or show into a
   // video folder (Archive.org/<Title (Year)>.mp4, so Watch knows it as a movie). The phone
   // downloads it (FolderDownloads), one item at a time, in the background; a progress window
   // can be hidden (the item's button keeps counting) or cancel it. Songs then go straight into
@@ -57603,7 +57604,10 @@
     } else {
       out.push({ url: item.cover || (item.video ? '' : iaCoverShown(item.id)) || archiveArtUrl(item.id), name: 'cover.jpg', size: 0 });
     }
-    return { kind: 'music', title: title, path: ['Archive.org', creator && creator.toLowerCase() !== title.toLowerCase() ? creator + ' - ' + title : title], files: out };
+    // Build 810 (Mark): no Archive.org folder. A lone song takes no cover file: in the music folder
+    // itself a cover.jpg would become the picture for every loose song there.
+    if(list.length === 1) return { kind: 'music', title: title, path: [], files: out.slice(0, 1) };
+    return { kind: 'music', title: title, path: [creator && creator.toLowerCase() !== title.toLowerCase() ? creator + ' - ' + title : title], files: out };
   }
   // Which folder: the one picked before, the only one there is, or the person picks.
   function archiveDlFolder(kind){
@@ -57714,7 +57718,7 @@
     var st = archiveDl[dlKey(item)];
     if(!st || st.cancelled){ delete archiveDl[dlKey(item)]; paintArchiveDlButtons(dlKey(item)); return Promise.resolve(); }
     function go(){
-      return P.downloadToFolder({ id: dlKey(item), tree: folder.tree, path: plan.path, files: plan.files.map(function(f){ return { url: f.url, name: f.name, size: f.size }; }) });
+      return P.downloadToFolder({ id: dlKey(item), tree: folder.tree, path: plan.path, keep: plan.kind === 'music', files: plan.files.map(function(f){ return { url: f.url, name: f.name, size: f.size }; }) });
     }
     function finish(res){
       if(archiveDlNotice.id === dlKey(item)) closeNotice(archiveDlNotice.seq);
@@ -57768,7 +57772,7 @@
     var tagsByName = {};
     plan.files.forEach(function(f){ if(f.tags) tagsByName[f.name] = f.tags; });
     var uris = {};
-    got.forEach(function(f){ uris[f.uri] = f.name; });
+    got.forEach(function(f){ uris[f.uri] = f.asked || f.name; });
     function wait(){ return importInProgress ? new Promise(function(r){ setTimeout(r, 1500); }).then(wait) : Promise.resolve(); }
     return wait().then(function(){
       return Promise.all(artStubs.map(function(s){ return nativeFileFromEntry(s.amplifyEntry)['catch'](function(){ return null; }); }));

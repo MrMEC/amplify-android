@@ -1872,6 +1872,7 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
       call.reject("Amplify can't add files to this folder yet", "NO_WRITE");
       return;
     }
+    final boolean keep = call.getBoolean("keep", false);
     final ContentResolver cr = getContext().getContentResolver();
     downloads.execute(
         () -> {
@@ -1892,7 +1893,7 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
               try {
                 String[] got =
                     FolderDownloads.download(
-                        cr, tree, folderId, name, f.optString("url"), f.optLong("size", 0),
+                        cr, tree, folderId, name, f.optString("url"), f.optLong("size", 0), keep,
                         (done, total) -> {
                           JSObject ev = new JSObject();
                           ev.put("id", id);
@@ -1906,8 +1907,9 @@ public class AmplifyPlayerPlugin extends Plugin implements SkipAwarePlayer.Remot
                         () -> downloadsCancelled.contains(id));
                 JSObject o = new JSObject();
                 o.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, got[0]).toString());
-                o.put("name", name);
-                o.put("relPath", rel + "/" + name);
+                o.put("name", got[4]);
+                o.put("asked", name);
+                o.put("relPath", rel + "/" + got[4]);
                 o.put("type", FolderDownloads.mimeOf(name));
                 o.put("size", Long.parseLong(got[1]));
                 o.put("lastModified", Long.parseLong(got[2]));

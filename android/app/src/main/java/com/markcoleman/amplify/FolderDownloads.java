@@ -136,17 +136,27 @@ final class FolderDownloads {
   }
 
   /**
-   * Downloads one file into the folder. Returns {docId, size, modified, skipped("1"/"0")}.
+   * Downloads one file into the folder. Returns {docId, size, modified, skipped("1"/"0"), name}.
    * `expect` is the size the source lists (0 when unknown): a file already there at that size
-   * is kept as it is.
+   * is kept as it is. With `keep` (build 810: music goes straight into the person's own folder),
+   * nothing already there is written over: a different file of that name gets "name (2)", and a
+   * picture already there stays.
    */
   static String[] download(
-      ContentResolver cr, Uri tree, String folderId, String name, String url, long expect, Progress p, Cancelled cancel)
+      ContentResolver cr, Uri tree, String folderId, String name, String url, long expect, boolean keep,
+      Progress p, Cancelled cancel)
       throws Exception {
     name = safeName(name);
     String[] have = child(cr, tree, folderId, name, false);
-    if (have != null && expect > 0 && Long.parseLong(have[1]) == expect) {
-      return new String[] {have[0], have[1], have[2], "1"};
+    String asked = name;
+    int dot = asked.lastIndexOf('.');
+    for (int n = 2; have != null; n++) {
+      if ((expect > 0 && Long.parseLong(have[1]) == expect) || (keep && mimeOf(name).startsWith("image/"))) {
+        return new String[] {have[0], have[1], have[2], "1", name};
+      }
+      if (!keep) break;
+      name = dot > 0 ? asked.substring(0, dot) + " (" + n + ")" + asked.substring(dot) : asked + " (" + n + ")";
+      have = child(cr, tree, folderId, name, false);
     }
     Uri doc;
     if (have != null) {
@@ -197,6 +207,6 @@ final class FolderDownloads {
       }
     } catch (Exception ignored) {
     }
-    return new String[] {id, size, mod, "0"};
+    return new String[] {id, size, mod, "0", name};
   }
 }

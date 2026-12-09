@@ -1,5 +1,5 @@
 """Build 379: Download to Library for archive.org items. An audio item's songs and its cover
-are saved into the music folder at Archive.org/<Creator - Title>/ (asking for permission to add
+are saved into the music folder at <Creator - Title>/ (asking for permission to add
 files there first, when needed), with a progress window that can be hidden or cancelled and a
 percentage on the item's button; the songs go straight into the library, and tags a file lacks
 are filled from archive.org. A film goes into the video folder as Archive.org/<Title (Year)>.mp4.
@@ -126,7 +126,7 @@ async def run(B, theme):
     await pg.screenshot(path=f'{SHOTS}/iadl-{theme}-progress.png')
     await act(pg, 'Hide'); await pg.wait_for_timeout(2500)
     call = await pg.evaluate("window.__calls[window.__calls.length - 1]")
-    check(call['tree'] == 'content://tree/Music' and call['path'] == ['Archive.org', 'The Band - Live at the Fillmore'], f'{T} into Music/Archive.org/The Band - Live at the Fillmore {call["path"]}')
+    check(call['tree'] == 'content://tree/Music' and call['path'] == ['The Band - Live at the Fillmore'] and call['keep'], f'{T} into Music/The Band - Live at the Fillmore {call["path"]}')
     names = [f['name'] for f in call['files']]
     check(names == ['01 - Song One.mp3', '02 - Song Two.mp3', 'cover.jpg'] and call['files'][0]['url'].endswith('/download/band1970/01%20-%20Song%20One.mp3'), f'{T} the songs (one format) and the cover, sizes known {names}')
     lib = await pg.evaluate("__t.ev('libraryTracks').map(function(t){ return [t.name, t.artist, t.album, !!t.srcUri]; })")
