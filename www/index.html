@@ -1013,6 +1013,36 @@
   .cf-clone .gb-card-name{ display:none; }
   .cf-clone.gb-card .gb-card-icon{ left:50% !important; right:auto !important; top:50% !important; bottom:auto !important; width:56% !important; height:56% !important;
     transform:translate(-50%,-50%) rotate(22deg) !important; }
+  /* Build 812: Rolodex */
+  .rolo{ position:relative; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  .rolo[hidden], .rolo [hidden]{ display:none !important; }
+  .rolo-head{ height:46px; margin:0 0 10px; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .rolo-title, .rolo-sub{ max-width:100%; width:100%; white-space:nowrap; overflow:hidden; line-height:1.25; }
+  .rolo-title{ margin:0; font-family:inherit; font-weight:700; font-size:20px; color:var(--text); }
+  .rolo-sub{ font-size:14px; color:var(--text-dim, var(--muted)); }
+  .rolo-wrap{ white-space:normal; line-height:1.1; }
+  .rolo-head-open{ cursor:pointer; }
+  .rolo-stage{ position:relative; width:100%; overflow:hidden; touch-action:none; }
+  .rolo-card{ position:absolute; left:50%; top:0; transform-origin:50% 0; border-radius:var(--r-tile, 8.5px); overflow:hidden; background:var(--art-bg, #23252c);
+    box-shadow:0 -5px 16px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.07); backface-visibility:hidden; will-change:transform; cursor:pointer; }
+  .rolo-card.rolo-lift{ box-shadow:0 14px 28px rgba(0,0,0,.45); }
+  .rolo-anim .rolo-card{ transition:transform .4s cubic-bezier(.22,.8,.24,1), opacity .3s ease; }
+  .rolo-card > .rolo-art{ position:absolute; inset:0; width:100%; height:100%; margin:0; border-radius:0; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; background-size:cover; background-position:center; }
+  .rolo-card .rolo-art img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .rolo-card .rolo-art.channel-art img, .rolo-card .rolo-art .channel-art img{ object-fit:contain; box-sizing:border-box; padding:8%; }
+  .rolo-card .rolo-art > .cf-clone{ position:absolute; inset:0; width:100% !important; height:100% !important; margin:0 !important; border-radius:0 !important; }
+  .rolo-shade{ position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
+  .rolo-play{ position:absolute; left:50%; z-index:2001; width:52px; height:52px; margin:0 0 0 -26px; padding:0; border:0; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:rgba(12,13,16,.74); color:#fff; font-size:19px; box-shadow:0 4px 14px rgba(0,0,0,.45); animation:roloIn .3s ease .18s both; }
+  .rolo-play .fa-play{ margin-left:3px; }
+  @keyframes roloIn{ from{ opacity:0; transform:scale(.7); } to{ opacity:1; transform:scale(1); } }
+  .rolo-empty{ padding:40px 21px; text-align:center; color:var(--text-dim, var(--muted)); }
+  .home-hero.nph-rolo > .nph-track, .home-hero.nph-rolo > .nph-progress, .home-hero.nph-rolo > .nph-flow-info, .home-hero.nph-rolo > .nph-heading{ display:none !important; }
+  .home-hero:not(.nph-rolo) > .rolo{ display:none; }
+  .home-hero.nph-rolo > .rolo{ margin:0 calc(-1 * var(--main-pad, 21px)); width:calc(100% + 2 * var(--main-pad, 21px)); }
+  .cfp-host > .cf[hidden]{ display:none !important; }
+  .cfp-host > .rolo{ height:100%; }
+  .cfp-host > .rolo > .rolo-stage{ margin-top:0; }
   .cfp-host{ grid-column:1/-1; position:relative; height:420px; overflow:hidden; margin:0 -21px; }
   body.cfp-on #stationsGrid > :not(.lib-tabs):not(.sec-filter):not(.lib-toolbar):not(.cfp-solo):not(.cfp-host){ display:none !important; }
   body.cfp-on #azRail, body.cfp-on #azBubble{ display:none !important; }
@@ -8012,8 +8042,8 @@
   [data-set-page="appearance-coverflow"] .settings-label{ font-size:14px; }
   [data-set-page="home-carousel"] .set-sub{ margin:12px 0 0 !important; }
   [data-set-page="appearance-coverflow"] .set-sub{ margin:12px 0 0 !important; }
-  /* The five looks in one row: a small picture over each name. */
-  #settingsPanel [data-set-page="home-carousel"] #carouselSwitch{ display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; }
+  /* The six looks in two rows of three: a small picture over each name. */
+  #settingsPanel [data-set-page="home-carousel"] #carouselSwitch{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
   #settingsPanel [data-set-page="home-carousel"] #carouselSwitch .theme-opt{ flex-direction:column-reverse; justify-content:center; gap:4px; min-height:0; padding:7px 2px 6px;
     border-radius:10px; font-size:11px; line-height:1.1; text-align:center; }
   #settingsPanel [data-set-page="home-carousel"] #carouselSwitch .theme-opt svg.co-prev{ width:40px; height:24px; }
@@ -10495,6 +10525,7 @@
         <div class="theme-switch" id="carouselSwitch" role="group" aria-labelledby="carouselLabel">
           <button type="button" class="theme-opt" data-carousel-opt="slides"><span>Slides</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="2" y="2" width="68" height="40" rx="5" fill="currentColor" fill-opacity=".28"/><rect x="26" y="6" width="20" height="2" rx="1" fill="currentColor" fill-opacity=".6"/><rect x="8" y="26" width="30" height="4.5" rx="2" fill="currentColor" fill-opacity=".9"/><rect x="8" y="33" width="19" height="3" rx="1.5" fill="currentColor" fill-opacity=".6"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="flow"><span>Flow</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><polygon points="3,11 18,8 18,28 3,25" fill="currentColor" fill-opacity=".4"/><polygon points="69,11 54,8 54,28 69,25" fill="currentColor" fill-opacity=".4"/><rect x="23" y="5" width="26" height="26" rx="3" fill="currentColor" fill-opacity=".8"/><rect x="23" y="33" width="26" height="5" rx="2" fill="currentColor" fill-opacity=".2"/><rect x="29" y="40" width="14" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".6"/></svg></button>
+          <button type="button" class="theme-opt" data-carousel-opt="rolo"><span>Rolodex</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><polygon points="22,3 50,3 48,12 24,12" fill="currentColor" fill-opacity=".25"/><polygon points="18,10 54,10 50,22 22,22" fill="currentColor" fill-opacity=".4"/><polygon points="13,19 59,19 54,34 18,34" fill="currentColor" fill-opacity=".6"/><polygon points="9,33 63,33 61,42 11,42" fill="currentColor" fill-opacity=".85"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="card"><span>Card</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="4" y="2" width="38" height="40" rx="5" fill="currentColor" fill-opacity=".3"/><path d="M9 2h28a5 5 0 0 1 5 5v19H4V7a5 5 0 0 1 5-5z" fill="currentColor" fill-opacity=".6"/><rect x="13" y="30" width="20" height="3.5" rx="1.7" fill="currentColor" fill-opacity=".9"/><rect x="16" y="36" width="14" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".6"/><rect x="46" y="2" width="22" height="40" rx="5" fill="currentColor" fill-opacity=".18"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="edit"><span>Covers</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="5" y="4" width="11" height="2.5" rx="1.2" fill="currentColor" fill-opacity=".5"/><rect x="5" y="9" width="28" height="4.5" rx="2" fill="currentColor" fill-opacity=".9"/><rect x="5" y="17" width="42" height="25" rx="4" fill="currentColor" fill-opacity=".5"/><rect x="51" y="9" width="15" height="4.5" rx="2" fill="currentColor" fill-opacity=".4"/><rect x="51" y="17" width="19" height="25" rx="4" fill="currentColor" fill-opacity=".22"/></svg></button>
           <button type="button" class="theme-opt" data-carousel-opt="none"><span>None</span><svg class="co-prev" viewBox="0 0 72 44" aria-hidden="true" focusable="false"><rect x="6" y="6" width="60" height="32" rx="5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2" stroke-dasharray="4 3"/><path d="M24 34L48 10" stroke="currentColor" stroke-opacity=".7" stroke-width="2.4" stroke-linecap="round"/></svg></button>
@@ -10531,6 +10562,13 @@
         <select class="settings-select" id="carouselHeadingSelect" aria-labelledby="carouselHeadingLabel">
           <option value="off">Off</option>
           <option value="on">On</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div class="set-text"><span class="settings-label" id="libViewLabel">Library view button</span><span class="set-desc">What the button beside the Library filter opens</span></div>
+        <select class="settings-select" id="libViewSelect" aria-labelledby="libViewLabel">
+          <option value="flow">Cover Flow</option>
+          <option value="rolo">Rolodex</option>
         </select>
       </div>
       <div class="settings-row settings-row--stack car-reset-row">
@@ -13559,12 +13597,12 @@
   function thCarouselNow(){
     var d = { mode: 'slides', size: 'm', tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true };
     try{ var v = JSON.parse(localStorage.getItem('radioPlayerCarousel') || 'null');
-      if(v && typeof v === 'object'){ if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize; if(v.textPos === 'above') d.textPos = 'above'; if(v.frame === true) d.frame = true; if(v.flowInfo === false) d.flowInfo = false; if(v.heading === true) d.heading = true; if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit') d.mode = v.mode; if(v.size === 's' || v.size === 'm' || v.size === 'l') d.size = v.size;
+      if(v && typeof v === 'object'){ if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize; if(v.textPos === 'above') d.textPos = 'above'; if(v.frame === true) d.frame = true; if(v.flowInfo === false) d.flowInfo = false; if(v.heading === true) d.heading = true; if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit' || v.mode === 'rolo') d.mode = v.mode; if(v.size === 's' || v.size === 'm' || v.size === 'l') d.size = v.size;
         if(typeof v.sizePx === 'number') d.sizePx = v.sizePx; if(typeof v.reflT === 'number') d.reflT = v.reflT; if(typeof v.shadeT === 'number') d.shadeT = v.shadeT; if(typeof v.boxT === 'number') d.boxT = v.boxT; if(typeof v.radius === 'number') d.radius = v.radius;
         if(typeof v.tilt === 'number') d.tilt = v.tilt; if(typeof v.reflect === 'boolean') d.reflect = v.reflect; } }catch(e){}
     return d;
   }
-  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.sizePx || 0, c.reflT || 0, c.shadeT || 0, c.boxT || 0, c.radius == null ? '' : c.radius, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
+  function thCarSig(c){ return c.mode === 'none' ? 'none' : (c.mode === 'flow' ? ['flow', c.size, c.sizePx || 0, c.reflT || 0, c.shadeT || 0, c.boxT || 0, c.radius == null ? '' : c.radius, c.tilt, !!c.reflect].join(',') + (c.flowInfo === false ? ',noinfo' : '') : c.mode === 'rolo' ? 'rolo' : c.mode === 'card' ? 'card,' + c.cardSize : c.mode === 'edit' ? 'edit,' + c.cardSize + ',' + (c.textPos === 'above' ? 'above' : 'below') + (c.frame ? ',framed' : '') : 'slides,' + c.size) + ',' + (c.heading ? 'h' : ''); }
   function thBgSig(p){
     p = p || {};
     if(p.mode === 'solid' && p.color) return 's:' + p.color;
@@ -24029,6 +24067,299 @@
     var t = flowCfg().reflT, k = (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1;
     document.documentElement.style.setProperty('--flow-refl-k', k.toFixed(2));
   }
+  // ---------- Build 812 (Mark): Rolodex ----------
+  // A stack of covers tilted like records in a crate: Home's carousel (Settings > Home > Carousel) and, in the
+  // Library, an alternative to Cover Flow. Swipe down to flip the front cover away, up to bring it back;
+  // tap a cover to lift it out flat, with Play.
+  var LIBVIEW_KEY = 'radioPlayerLibView';
+  var libViewRolo = false;
+  try{ libViewRolo = localStorage.getItem(LIBVIEW_KEY) === 'rolo'; }catch(e){}
+  // Where each cover's top edge sits, as a share of the cover's width, by places behind the front one.
+  var ROLO_Y = [[-2, .66], [-1, .356], [0, 0], [1, -.30], [2, -.547], [3, -.752], [4, -.874], [5, -.944], [6, -.98]];
+  function roloY(p){
+    if(p <= ROLO_Y[0][0]) return ROLO_Y[0][1];
+    for(var i = 1; i < ROLO_Y.length; i++){
+      var a = ROLO_Y[i - 1], b = ROLO_Y[i];
+      if(p <= b[0]) return a[1] + (b[1] - a[1]) * (p - a[0]) / (b[0] - a[0]);
+    }
+    return ROLO_Y[ROLO_Y.length - 1][1];
+  }
+  var ROLO_UP = .88, ROLO_DOWN = .58;   // room above the front cover's top edge, and below it (shares of the width)
+  // hooks: key(item), paint(face, item), head() -> {title, sub}, info(item) -> {title, sub}, play(item),
+  // open(item), tap(item) -> true when a tap opens it instead of lifting it, playing(item), emptyText(),
+  // width(hostWidth, hostHeight) -> the cover's width.
+  function createRolodex(host, hooks){
+    var root = document.createElement('div');
+    root.className = 'rolo';
+    root.innerHTML = '<div class="rolo-head"><h2 class="rolo-title"></h2><div class="rolo-sub"></div></div>' +
+      '<div class="rolo-stage"></div><div class="rolo-empty" hidden></div>';
+    host.appendChild(root);
+    var head = root.firstChild, titleEl = head.firstChild, subEl = head.lastChild;
+    var stage = root.children[1], empty = root.children[2];
+    var playBtn = document.createElement('button');
+    playBtn.type = 'button'; playBtn.className = 'rolo-play';
+    var items = [], pos = 0, sel = -1, live = {}, W = 0, H = 0, SW = 0;
+    var raf = 0, drag = null, lastTick = 0, animT = 0;
+    function clamp(i){ return Math.max(0, Math.min(items.length - 1, i)); }
+    function keyAt(i){ return items[i] ? String(hooks.key(items[i])) : null; }
+    function indexOfKey(k){ if(k == null) return -1; for(var i = 0; i < items.length; i++) if(keyAt(i) === k) return i; return -1; }
+    function measure(){
+      SW = root.clientWidth;
+      if(!SW) return false;
+      var w = Math.round(hooks.width(SW, root.clientHeight));
+      if(!(w > 40)) return false;
+      W = w;
+      H = Math.round(W * (ROLO_UP + ROLO_DOWN));
+      stage.style.height = H + 'px';
+      for(var k in live) size(live[k]);
+      return true;
+    }
+    function size(c){ c.style.width = W + 'px'; c.style.height = W + 'px'; c.style.marginLeft = (-W / 2) + 'px'; }
+    function make(i){
+      var c = document.createElement('div');
+      c.className = 'rolo-card';
+      var face = document.createElement('div');
+      face.className = 'rolo-art';
+      var shade = document.createElement('div');
+      shade.className = 'rolo-shade';
+      c.appendChild(face); c.appendChild(shade);
+      c._face = face; c._shade = shade; c._i = i; c._item = items[i]; c._key = keyAt(i);
+      size(c);
+      stage.appendChild(c);
+      try{ hooks.paint(face, items[i]); }catch(e){ try{ noteAppError(e); }catch(e2){} }
+      return c;
+    }
+    function drop(k){ var c = live[k]; delete live[k]; if(c){ if(playBtn.parentNode === c) c.removeChild(playBtn); c.remove(); } }
+    function clear(){ for(var k in live) drop(k); }
+    // Where card i sits: in the tilted stack, or (one lifted out) flat in the middle with the rest in a low deck.
+    function place(c, i){
+      var p = i - pos, y, sc, rx, op = 1, shade = 0, z;
+      if(sel >= 0){
+        if(i === sel){
+          var E = Math.min(SW - 56, Math.round(W * 1.02), H - Math.round(W * .3));
+          sc = E / W; y = 6; rx = 0; z = 2000;
+        } else {
+          var q = Math.max(0, Math.min(5, i < sel ? i - sel + 5 : i - sel));
+          y = H - W * (.14 + q * .035);
+          sc = .96 - q * .04; rx = -38; op = Math.abs(i - sel) > 5 ? 0 : 1; shade = Math.min(.82, .52 + q * .07); z = 1000 - q;
+        }
+      } else {
+        y = W * (ROLO_UP + roloY(p));
+        sc = Math.max(.6, 1 - .052 * p);
+        rx = -38 - (p < 0 ? Math.min(1.5, -p) * 16 : 0);
+        shade = p > 0 ? Math.min(.34, p * .07) : 0;
+        if(p > 4.2) op = Math.max(0, 1 - (p - 4.2) / 1.2);
+        if(p < -1.2) op = Math.max(0, 1 - (-p - 1.2) / .6);
+        z = 1000 - Math.round(p * 10);
+      }
+      c.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ') perspective(' + Math.round(W * 1.7) + 'px) rotateX(' + rx.toFixed(2) + 'deg)';
+      c.style.zIndex = String(z);
+      c.style.opacity = op.toFixed(3);
+      c._shade.style.opacity = shade.toFixed(3);
+      c.classList.toggle('rolo-lift', sel === i);
+    }
+    function render(){
+      if(!items.length){ clear(); return; }
+      if(!W && !measure()) return;
+      var from = Math.max(0, Math.floor(pos - 1.8)), to = Math.min(items.length - 1, Math.ceil(pos + 5.4));
+      if(sel >= 0){ from = Math.max(0, Math.min(from, sel - 1)); to = Math.min(items.length - 1, Math.max(to, sel + 5)); }
+      for(var k in live) if(+k < from || +k > to) drop(k);
+      for(var i = from; i <= to; i++){
+        if(!live[i]) live[i] = make(i);
+        place(live[i], i);
+      }
+    }
+    function setHead(){
+      var o = sel >= 0 && items[sel] ? hooks.info(items[sel]) : hooks.head(items.length);
+      titleEl.textContent = o.title || '';
+      subEl.textContent = o.sub || '';
+      head.classList.toggle('rolo-head-open', sel >= 0);
+      if(sel >= 0){ head.setAttribute('role', 'button'); head.tabIndex = 0; } else { head.removeAttribute('role'); head.removeAttribute('tabindex'); }
+      fitText(titleEl, 20, 13); fitText(subEl, 14, 11);
+    }
+    // One line each, shrunk to fit before anything wraps (a name is never cut off).
+    function fitText(el, max, min){
+      el.classList.remove('rolo-wrap');
+      el.style.fontSize = max + 'px';
+      if(!el.clientWidth) return;
+      var s = max;
+      while(s > min && el.scrollWidth > el.clientWidth + 1){ s--; el.style.fontSize = s + 'px'; }
+      if(el.scrollWidth > el.clientWidth + 1) el.classList.add('rolo-wrap');
+    }
+    function syncPlaying(){
+      if(sel < 0 || !items[sel]) return;
+      var on = false;
+      try{ on = !!hooks.playing(items[sel]); }catch(e){}
+      var want = on ? 'pause' : 'play';
+      if(playBtn.dataset.state === want) return;
+      playBtn.dataset.state = want;
+      playBtn.innerHTML = '<i class="fa-solid fa-' + want + '" aria-hidden="true"></i>';
+      playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+    }
+    function animate(){
+      stage.classList.add('rolo-anim');
+      clearTimeout(animT);
+      animT = setTimeout(function(){ stage.classList.remove('rolo-anim'); if(sel < 0) render(); }, 420);
+    }
+    function lift(i){
+      if(!items[i]) return;
+      stopSpin();
+      pos = Math.round(pos);
+      sel = i;
+      if(!live[i]) live[i] = make(i);
+      void stage.offsetHeight;
+      animate();
+      render();
+      // Play is a sibling of the flat card (not inside it) so it keeps its own size.
+      var E = live[i].style.transform.match(/scale\(([\d.]+)\)/);
+      var side = W * (E ? +E[1] : 1);
+      playBtn.dataset.state = '';
+      playBtn.style.top = Math.round(6 + side - 62) + 'px';
+      stage.appendChild(playBtn);
+      syncPlaying();
+      setHead();
+    }
+    function settle(){
+      if(sel < 0) return;
+      sel = -1;
+      if(playBtn.parentNode) playBtn.parentNode.removeChild(playBtn);
+      void stage.offsetHeight;
+      animate();
+      render();
+      setHead();
+    }
+    function tick(){
+      var now = Date.now();
+      if(now - lastTick < 45) return;
+      lastTick = now;
+      try{ if(navigator.vibrate) navigator.vibrate(6); }catch(e){}
+    }
+    function move(p, quiet){
+      if(!quiet && Math.round(p) !== Math.round(pos) && p > -.5 && p < items.length - .5) tick();
+      pos = p;
+      render();
+    }
+    function stopSpin(){ if(raf){ cancelAnimationFrame(raf); raf = 0; } }
+    // Coasts from where the finger left it and comes to rest on a whole cover.
+    function spinTo(t){
+      stopSpin();
+      var p0 = pos, d = t - p0;
+      if(Math.abs(d) < .001){ move(t, true); return; }
+      var dur = Math.max(220, Math.min(1100, 240 + Math.abs(d) * 90)), t0 = performance.now();
+      (function step(now){
+        var u = Math.max(0, Math.min(1, ((now || performance.now()) - t0) / dur));
+        move(p0 + d * (1 - Math.pow(1 - u, 3)));
+        raf = u < 1 ? requestAnimationFrame(step) : 0;
+      })(t0);
+    }
+    function rubber(p){
+      var max = items.length - 1, R = .5;
+      if(p < 0) return -R * (1 - Math.exp(p / R));
+      if(p > max) return max + R * (1 - Math.exp(-(p - max) / R));
+      return p;
+    }
+    stage.addEventListener('pointerdown', function(e){
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      if(e.target.closest('.rolo-play')) return;
+      var card = e.target.closest('.rolo-card');
+      var spinning = !!raf;
+      stopSpin();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, p0: pos, moved: false, card: card, spinning: spinning, samples: [[performance.now(), e.clientY]] };
+      try{ stage.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    stage.addEventListener('pointermove', function(e){
+      var d = drag;
+      if(!d || e.pointerId !== d.id) return;
+      var dy = e.clientY - d.y, dx = e.clientX - d.x;
+      if(!d.moved && Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+      d.moved = true;
+      var now = performance.now();
+      d.samples.push([now, e.clientY]);
+      while(d.samples.length > 2 && now - d.samples[0][0] > 100) d.samples.shift();
+      if(sel >= 0){ if(dy > 34){ drag = null; settle(); } return; }
+      move(rubber(d.p0 + dy / (W * .27)));
+    });
+    function end(e){
+      var d = drag;
+      if(!d || e.pointerId !== d.id) return;
+      drag = null;
+      try{ stage.releasePointerCapture(e.pointerId); }catch(err){}
+      if(!d.moved){
+        if(e.type !== 'pointerup') return;
+        // The browser's own click that follows must not land on whatever this tap brings up.
+        if(sel >= 0){ settle(); return; }
+        if(d.card && !d.spinning && d.card.isConnected){
+          var i = d.card._i;
+          if(hooks.tap && hooks.tap(items[i])) return;
+          lift(i);
+        } else spinTo(clamp(Math.round(pos)));
+        return;
+      }
+      if(sel >= 0) return;
+      var a = d.samples[0], b = d.samples[d.samples.length - 1], v = 0;
+      if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 90) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000) / (W * .27);
+      var carry = Math.max(-12, Math.min(12, v * .22));
+      spinTo(clamp(Math.round(pos + carry)));
+    }
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
+    stage.addEventListener('lostpointercapture', end);
+    // The stack takes its own swipes: no pull-to-refresh or other page gesture starts on it.
+    ['touchstart', 'touchmove'].forEach(function(t){ stage.addEventListener(t, function(e){ e.stopPropagation(); }, { passive: true }); });
+    stage.addEventListener('click', function(e){ e.stopPropagation(); });
+    stage.addEventListener('wheel', function(e){
+      e.preventDefault();
+      if(sel < 0) spinTo(clamp(Math.round(pos) + (e.deltaY > 0 ? -1 : 1)));
+    }, { passive: false });
+    playBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if(sel >= 0 && items[sel]){ hooks.play(items[sel]); setTimeout(syncPlaying, 60); }
+    });
+    head.addEventListener('click', function(e){
+      e.stopPropagation();
+      if(sel >= 0 && items[sel] && hooks.open) hooks.open(items[sel]);
+    });
+    if(window.ResizeObserver) new ResizeObserver(function(){
+      if(!root.clientWidth) return;
+      var w = W, sw = SW;
+      if(!measure() || (w === W && sw === SW)) return;
+      if(sel >= 0) settle();
+      render(); setHead();
+    }).observe(root);
+    return {
+      root: root,
+      // keepKey: the cover to stay on; otherwise the first.
+      set: function(list, keepKey){
+        var selKey = sel >= 0 ? keyAt(sel) : null;
+        var sameList = list.length === items.length && list.every(function(it, i){ return String(hooks.key(it)) === keyAt(i); });
+        items = list;
+        empty.hidden = !!items.length;
+        empty.textContent = items.length ? '' : (hooks.emptyText ? hooks.emptyText() : 'Nothing here yet');
+        stage.hidden = head.hidden = !items.length;
+        if(sameList && !drag){
+          for(var k in live) live[k]._item = items[+k];
+          var want = keepKey != null ? indexOfKey(keepKey) : -1;
+          if(want >= 0 && sel < 0 && !raf) pos = want;
+        } else {
+          stopSpin(); drag = null; clear();
+          var i = indexOfKey(keepKey);
+          pos = i < 0 ? 0 : i;
+          if(sel >= 0){ sel = indexOfKey(selKey); if(sel < 0 && playBtn.parentNode) playBtn.parentNode.removeChild(playBtn); }
+        }
+        if(measure()){ render(); setHead(); syncPlaying(); }
+      },
+      front: function(){ settle(); if(items.length) spinTo(0); },
+      goTo: function(i){ settle(); stopSpin(); pos = clamp(i); render(); setHead(); },
+      collapse: settle,
+      reset: function(){ stopSpin(); drag = null; sel = -1; if(playBtn.parentNode) playBtn.parentNode.removeChild(playBtn); clear(); items = []; pos = 0; },
+      repaint: function(){ if(sel >= 0) settle(); stopSpin(); clear(); render(); setHead(); },
+      relayout: function(){ if(measure()){ render(); setHead(); } },
+      syncPlaying: syncPlaying,
+      current: function(){ return items[clamp(Math.round(pos))] || null; },
+      _state: function(){ return { n: items.length, pos: pos, sel: sel, live: Object.keys(live).length, W: W, H: H }; }
+    };
+  }
+
   function createCoverFlow(host, hooks){
     hooks = hooks || {};
     var ROT = 66;                 // degrees a side cover is turned in
@@ -24847,6 +25178,14 @@
       },
       isOpen: function(){ return isOpen; },
       order: function(){ return order; },
+      // Build 812: the same albums, in the same order and with the same art, for the Rolodex.
+      list: function(ord){ order = ord === 'artist' ? 'artist' : 'album'; load(); return albums.slice(); },
+      thumb: function(al){
+        var tk = thumbKey(al), hit = thumbCache.get(tk);
+        if(hit) return Promise.resolve(hit.url);
+        return makeThumb(al).then(function(en){ if(!en) return null; thumbCache.set(tk, en); trimThumbs(); return en.url; });
+      },
+      forgetThumbs: forgetThumbs,
       // Build 721: what is in front, for carrying it over when the phone turns (portrait <-> sideways).
       current: function(){
         var al = albums[clampIndex(Math.round(target))];
@@ -25253,7 +25592,7 @@
       });
       return out;
     };
-    var coverFlowPort = createCoverFlow(cfpHost, {
+    var cfpFlow = createCoverFlow(cfpHost, {
       onCaptionTap: function(al, ord){
         if(ord === 'items'){ if(al.srcEl && al.srcEl.isConnected) al.srcEl.click(); return; }
         openFromCaption(al, ord);
@@ -25263,6 +25602,124 @@
       items: cfpItems,
       emptyText: function(){ return cfpNotes[cfpTab()] || 'Nothing to show here'; }
     });
+    // Build 812 (Mark): the button can show the Rolodex instead (Settings > Home > Carousel). It stands in for
+    // Cover Flow here: same albums, order, filter, art and playback.
+    var cfpRolo = (function(){
+      var rolo = null, isOpen = false, order = 'album';
+      var rkey = function(al){ return al.key; };
+      var plays = function(al){
+        try{ return !!(uiIsPlaying && currentStation && queueLabel === al.album && indexOfTrack(al.tracks, currentStation) !== -1); }catch(e){ return false; }
+      };
+      var names = { playlists: ['Playlists', 'playlist'], genres: ['Genres', 'genre'], audiobooks: ['Audiobooks', 'item'], zen: ['Zen', 'preset'] };
+      function build(){
+        if(rolo) return rolo;
+        rolo = createRolodex(cfpHost, {
+          key: rkey,
+          width: function(w, h){ return Math.min(w * .82, (h - 58) / (ROLO_UP + ROLO_DOWN), 300); },
+          paint: function(face, al){
+            if(al.srcEl){
+              var node = al.srcEl.querySelector ? (al.srcEl.querySelector('.tile-art') || al.srcEl) : al.srcEl;
+              var c = node.cloneNode(true);
+              c.classList.add('cf-clone'); c.removeAttribute('id');
+              face.appendChild(c);
+              return;
+            }
+            var src = artSourceForTracks(al.tracks) || { name: al.album };
+            applyPlaceholderArt(face, favKey(src), { name: al.album });
+            cfpFlow.thumb(al).then(function(url){
+              if(!url) return;
+              var img = document.createElement('img');
+              img.alt = ''; img.decoding = 'async'; img.draggable = false;
+              var put = function(){ face.innerHTML = ''; face.style.background = '#000'; face.appendChild(img); };
+              img.src = url;
+              if(img.decode) img.decode().then(put, put); else img.onload = put;
+            });
+          },
+          head: function(n){
+            if(order === 'items'){ var nm = names[cfpTab()] || ['Collection', 'item']; return { title: nm[0], sub: n + ' ' + nm[1] + (n === 1 ? '' : 's') }; }
+            return { title: 'Collection', sub: n + ' album' + (n === 1 ? '' : 's') };
+          },
+          info: function(al){ return { title: al.artist || al.album, sub: al.artist ? al.album : '' }; },
+          tap: function(al){
+            if(order !== 'items') return false;
+            // As in Cover Flow: a playlist, genre, preset or shelf opens, as its tile does.
+            var eat = function(ev){ if(ev.isTrusted){ ev.stopPropagation(); ev.preventDefault(); } };
+            document.addEventListener('click', eat, true);
+            setTimeout(function(){ document.removeEventListener('click', eat, true); }, 700);
+            setTimeout(function(){ if(al.srcEl && al.srcEl.isConnected) al.srcEl.click(); }, 80);
+            return true;
+          },
+          play: function(al){
+            if(currentStation && queueLabel === al.album && indexOfTrack(al.tracks, currentStation) !== -1){ togglePlayPause(); return; }
+            if(al.tracks.length) playTrackInList(al.tracks, al.tracks[0], al.album);
+          },
+          open: function(al){ openFromCaption(al, order); },
+          playing: plays,
+          emptyText: function(){
+            if(order === 'items') return cfpNotes[cfpTab()] || 'Nothing to show here';
+            return cfpTokens().length ? 'No albums match' : 'No albums in your library yet';
+          }
+        });
+        return rolo;
+      }
+      function list(){
+        if(order === 'items') return cfpItems();
+        var all = cfpFlow.list(order);
+        if(cfpTokens().length) all = all.filter(function(al){ var h = cfpNorm(al.album + ' ' + al.artist); return cfpTokens().every(function(x){ return h.indexOf(x) >= 0; }); });
+        return all;
+      }
+      var api = {
+        open: function(key, opts){
+          opts = opts || {};
+          order = opts.order === 'artist' ? 'artist' : opts.order === 'items' ? 'items' : 'album';
+          var r = build(), L = list();
+          r.root.hidden = false;
+          isOpen = true;
+          var want = null;
+          if(!opts.atTop && opts.artistKey){
+            for(var i = 0; i < L.length; i++) if(artistMatchKey(L[i].artist) === opts.artistKey){ want = L[i].key; break; }
+          } else if(!opts.atTop && key) want = order === 'items' ? key : resolveAlbumKey(key);
+          r.reset();
+          r.set(L, want);
+        },
+        close: function(){ isOpen = false; if(rolo){ rolo.collapse(); rolo.root.hidden = true; } },
+        refresh: function(){ if(!isOpen) return; var c = rolo.current(); rolo.set(list(), c ? c.key : null); },
+        relayout: function(){ if(isOpen) rolo.relayout(); },
+        syncPlaying: function(){ if(isOpen) rolo.syncPlaying(); },
+        artChanged: function(){ cfpFlow.forgetThumbs(); if(isOpen) rolo.repaint(); },
+        isOpen: function(){ return isOpen; },
+        current: function(){
+          var al = isOpen && rolo.current();
+          if(!al) return null;
+          return { order: order, key: al.key, artistKey: order === 'items' ? '' : artistMatchKey(al.artist), artistName: al.artist };
+        },
+        _state: function(){ return rolo ? rolo._state() : null; }
+      };
+      return api;
+    })();
+    var cfpView = function(){ return libViewRolo ? cfpRolo : cfpFlow; };
+    var coverFlowPort = {};
+    ['open', 'close', 'refresh', 'relayout', 'syncPlaying', 'artChanged', 'isOpen', 'current', '_state'].forEach(function(m){
+      coverFlowPort[m] = function(){ var v = cfpView(); return v[m] ? v[m].apply(v, arguments) : undefined; };
+    });
+    var cfpCfRoot = cfpHost.querySelector('.cf');
+    var cfpViewApply = function(){
+      if(cfpCfRoot) cfpCfRoot.hidden = libViewRolo;
+      cfpHost.classList.toggle('cfp-rolo', libViewRolo);
+    };
+    cfpViewApply();
+    window.__libViewSet = function(rolo){
+      if(libViewRolo === !!rolo) return;
+      try{ cfpView().close(); }catch(e){}
+      libViewRolo = !!rolo;
+      try{ localStorage.setItem(LIBVIEW_KEY, libViewRolo ? 'rolo' : 'flow'); }catch(e){}
+      cfpViewApply();
+      cfpLast = null;
+      var all = stationsGrid.querySelectorAll('.sf-cfbtn');
+      Array.prototype.forEach.call(all, function(b){ b.setAttribute('aria-label', ''); });
+      try{ cfpSync(); }catch(e){ noteAppError(e); }
+    };
+    window.__cfpRoloState = function(){ return cfpRolo._state(); };
     var cfpTabs = { artists: 1, albums: 1, playlists: 1, genres: 1, audiobooks: 1, zen: 1 };
     var cfpTab = function(){ var t = libTabNow(); return cfpTabs[t] ? t : null; };
     var cfpLandTab = function(){ var t = cfpTab(); return (t === 'albums' || t === 'artists') ? t : null; };
@@ -25332,7 +25789,7 @@
     var cfpBtnState = function(){
       var ok = cfpAllowed(), on = ok && cfPortOn, b = ok ? cfpBtn() : null;
       if(!b) return;
-      var lbl = on ? 'Cover Flow on, tap for the grid' : 'Cover Flow';
+      var vn = libViewRolo ? 'Rolodex' : 'Cover Flow', lbl = on ? vn + ' on, tap for the grid' : vn;
       // Every copy of the button on the page tells the same story: coloured only while Cover Flow is showing, and only one is shown
       // (Playlists has the filter's own as well as the toolbar's).
       var all = stationsGrid ? stationsGrid.querySelectorAll('.sf-cfbtn') : [b];
@@ -25340,7 +25797,7 @@
         if(x.classList.contains('on') !== on) x.classList.toggle('on', on);
         var hide = x !== b;
         if((x.style.display === 'none') !== hide) x.style.display = hide ? 'none' : '';
-        if(x.getAttribute('aria-label') !== lbl){ x.setAttribute('aria-label', lbl); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+        if(x.getAttribute('aria-label') !== lbl){ x.setAttribute('aria-label', lbl); x.title = vn; x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
         var sf = x.parentNode;
         if(sf && sf.classList && sf.classList.contains('sec-filter') && sf.classList.contains('cfp-nobtn') !== hide) sf.classList.toggle('cfp-nobtn', hide);
       });
@@ -62266,7 +62723,7 @@
       if(v && v.flowInfo === false) d.flowInfo = false;   // build 702: Flow carousel, covers only
       if(v && v.cfInfo === false) d.cfInfo = false;       // build 702: Cover Flow (Albums), covers only
       if(v && typeof v === 'object'){
-        if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit') d.mode = v.mode;   // build 562: None, no carousel at all; build 643: Card, Editorial
+        if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit' || v.mode === 'rolo') d.mode = v.mode;   // build 562: None, no carousel at all; build 643: Card, Editorial
         if(v.textPos === 'above') d.textPos = 'above';
         if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize;
         if(v.heading === true) d.heading = true;
@@ -62284,6 +62741,37 @@
   }
   var carouselCfg = carouselLoad();
   function heroFlowOn(){ return carouselCfg.mode === 'flow'; }
+  function heroRoloOn(){ return carouselCfg.mode === 'rolo'; }
+  // Build 812: Home's Rolodex. Its covers stand for the same slides the other looks build, so
+  // tapping, playing and clearing behave the same.
+  var heroRolo = null, heroRoloPlayKey = null;
+  function heroRoloEnsure(){
+    if(heroRolo) return heroRolo;
+    heroRolo = createRolodex(npHero, {
+      key: function(sl){ return favKey(sl._item); },
+      width: function(w){ return Math.min(w * .88, 264, Math.max(150, (window.innerHeight || 700) * .62 / (ROLO_UP + ROLO_DOWN) )); },
+      paint: function(face, sl){
+        var item = sl._item;
+        if(item && item.type === 'zen'){ zenPaint(face, (item.zenId && zenPreset(item.zenId)) || { id: '_', art: 'stars' }); return; }
+        renderStationArt(face, item);
+      },
+      head: function(n){ return { title: 'Recently Played', sub: n + ' item' + (n === 1 ? '' : 's') }; },
+      info: function(sl){
+        var o = heroTextFor(sl._item, sl._entry);
+        return { title: o.title, sub: [o.line, o.line2].filter(Boolean).join(' · ') || o.kicker };
+      },
+      play: function(sl){ heroPlay(sl); },
+      open: function(sl){ heroFlowTap(sl); },
+      playing: function(sl){ return slideIsPlaying(sl); }
+    });
+    return heroRolo;
+  }
+  function heroRoloRender(toFront){
+    if(!heroRoloOn() || !npHero) return;
+    var r = heroRoloEnsure(), cur = r.current();
+    r.set(heroSlides.slice(), toFront || !cur ? null : favKey(cur._item));
+    if(toFront) r.goTo(0);
+  }
   function heroCardsOn(){ return carouselCfg.mode === 'card' || carouselCfg.mode === 'edit'; }
   // One step of the strip: a whole screen for Slides, a card and its gap for Card and Editorial.
   function heroStep(){
@@ -62557,6 +63045,7 @@
   // Pictures (and an artist's bio from the web) only for the slide on screen and its
   // neighbours, so 50 slides don't ask for 50 covers at once.
   function paintHeroSlide(slide){
+    if(heroRoloOn()) return;
     if(slide) fitHeroTitle(slide);
     if(!slide || slide._artDone) return;
     slide._artDone = true;
@@ -62646,6 +63135,7 @@
     return Math.max(0, Math.min(heroSlides.length - 1, Math.round(npHeroTrack.scrollLeft / heroStep())));
   }
   function heroPaintAround(){
+    if(heroRoloOn()) return;
     var i = heroIndex();
     // Flow: the covers that can be seen each side; Slides: the neighbours.
     var r = heroFlowOn() ? Math.min(6, coverFlowReach(npHero.clientWidth || window.innerWidth || 390, flowSize(carouselCfg))) : 1;
@@ -62677,6 +63167,8 @@
     // covers back to the first, the one now playing.
     var playKey = currentStation ? favKey(currentStation) : null;
     if(heroFlowOn() && playKey && playKey !== heroFlowPlayKey && keys[0] === playKey) stayFirst = true;
+    var roloFront = !!(heroRoloOn() && playKey && playKey !== heroRoloPlayKey && keys[0] === playKey);
+    heroRoloPlayKey = playKey;
     heroFlowPlayKey = playKey;
     if(force === true || keys.join('\n') !== prevKeys.join('\n')){
       var keep = {};
@@ -62704,6 +63196,7 @@
     if(heroFlowOn() && stayFirst && heroIndex() !== 0) heroScrollTo(0, true);
     if(heroFlowOn()) layoutHeroFlow(false);
     syncNpHeroShown();
+    heroRoloRender(roloFront);
     heroPaintAround();
     syncNpHeroPlay();
   }
@@ -62731,6 +63224,7 @@
     return favKey(currentStation) === favKey(item);
   }
   function syncNpHeroPlay(){
+    if(heroRolo && heroRoloOn()) heroRolo.syncPlaying();
     heroSlides.forEach(function(slide){
       var pause = slideIsPlaying(slide);
       var want = pause ? 'pause' : 'play';
@@ -62745,7 +63239,8 @@
     var show = carouselCfg.mode !== 'none' && heroSlides.length > 0 && document.body.classList.contains('home-stacked') && onHomeView;
     var was = npHero.style.display !== 'none';
     npHero.style.display = show ? '' : 'none';
-    if(show && !was) requestAnimationFrame(function(){ fitHeroTitles(); heroPaintAround(); });
+    if(show && !was) requestAnimationFrame(function(){ fitHeroTitles(); heroPaintAround(); if(heroRolo && heroRoloOn()) heroRolo.relayout(); });
+    if(!show && heroRolo) heroRolo.collapse();
   }
   // Every song by the artist, shuffled, starting with this one. A song already playing keeps
   // playing where it is; only what follows it changes.
@@ -63029,7 +63524,8 @@
       // None: no carousel. Flow's placing is undone so either look starts clean when it comes back.
       clearHeroFlow();
       heroSlides.forEach(function(sl){ sl._artDone = false; sl._fitKey = ''; });
-      npHero.classList.remove('nph-flow', 'nph-reflect');
+      npHero.classList.remove('nph-flow', 'nph-reflect', 'nph-rolo');
+      if(heroRolo) heroRolo.reset();
       if(npHeroFlowInfo){ npHeroFlowInfo._dy = 0; npHeroFlowInfo.style.transform = ''; }
       npHero.style.display = 'none';
       heroFlowTimerSync();
@@ -63044,6 +63540,10 @@
     var was = prevMode || (npHero.classList.contains('nph-flow') ? 'flow' : 'slides');
     var at = was === 'flow' ? heroFlowIdx : (npHeroTrack.clientWidth ? Math.round(npHeroTrack.scrollLeft / heroStep()) : 0);
     var flow = heroFlowOn();
+    var rolo = heroRoloOn();
+    npHero.classList.toggle('nph-rolo', rolo);
+    if(rolo){ if(hd) hd.hidden = true; }   // the stack has its own heading
+    else if(heroRolo) heroRolo.reset();
     npHero.classList.toggle('nph-card', carouselCfg.mode === 'card');
     npHero.classList.toggle('nph-edit', carouselCfg.mode === 'edit');
     npHero.classList.toggle('nph-sm', carouselCfg.cardSize !== 'l');
@@ -63073,6 +63573,7 @@
       }
     }
     if(flow){ layoutHeroFlow(true); requestAnimationFrame(function(){ fitHeroTitles(); centerHeroFlowInfo(); }); }
+    if(rolo) heroRoloRender(was !== 'rolo');
     heroPaintAround();
     heroFlowTimerSync();
   }
@@ -63116,6 +63617,8 @@
       if(cardOpts) cardOpts.hidden = !heroCardsOn();
       if(cardSizeSel) cardSizeSel.value = carouselCfg.cardSize;
       if(editOpts) editOpts.hidden = carouselCfg.mode !== 'edit';
+      var headRow = headSel && headSel.closest('.settings-row'); if(headRow) headRow.hidden = carouselCfg.mode === 'rolo';
+      var lv = document.getElementById('libViewSelect'); if(lv) lv.value = libViewRolo ? 'rolo' : 'flow';
       if(posSel) posSel.value = carouselCfg.textPos;
       if(frameSel) frameSel.value = carouselCfg.frame ? 'framed' : 'plain';
       if(flowInfoSel) flowInfoSel.value = carouselCfg.flowInfo === false ? 'off' : 'on';
@@ -63128,7 +63631,7 @@
         var prev = carouselCfg.mode;
         if(prev === b.dataset.carouselOpt) return;
         var om = b.dataset.carouselOpt;
-        carouselCfg.mode = om === 'flow' || om === 'none' || om === 'card' || om === 'edit' ? om : 'slides';
+        carouselCfg.mode = om === 'flow' || om === 'none' || om === 'card' || om === 'edit' || om === 'rolo' ? om : 'slides';
         save(); show(); applyCarousel(prev);
       });
     });
@@ -63166,10 +63669,10 @@
     });
     // Build 619 (Mark): Reset Slides / Reset Cover Flow clears every entry (after a dialog).
     var resetBtn = document.getElementById('carouselResetBtn');
-    function resetLabel(){ return carouselCfg.mode === 'flow' ? 'Reset Cover Flow' : carouselCfg.mode === 'none' ? 'Reset Carousel' : carouselCfg.mode === 'card' ? 'Reset Cards' : carouselCfg.mode === 'edit' ? 'Reset Covers' : 'Reset Slides'; }
+    function resetLabel(){ return carouselCfg.mode === 'rolo' ? 'Reset Rolodex' : carouselCfg.mode === 'flow' ? 'Reset Cover Flow' : carouselCfg.mode === 'none' ? 'Reset Carousel' : carouselCfg.mode === 'card' ? 'Reset Cards' : carouselCfg.mode === 'edit' ? 'Reset Covers' : 'Reset Slides'; }
     function paintReset(){ if(resetBtn) resetBtn.textContent = resetLabel(); }
     if(resetBtn) resetBtn.addEventListener('click', function(){
-      var what = carouselCfg.mode === 'flow' ? 'Cover Flow' : carouselCfg.mode === 'none' ? 'the carousel' : heroCardsOn() ? 'the cards' : 'the slides';
+      var what = carouselCfg.mode === 'rolo' ? 'the Rolodex' : carouselCfg.mode === 'flow' ? 'Cover Flow' : carouselCfg.mode === 'none' ? 'the carousel' : heroCardsOn() ? 'the cards' : 'the slides';
       confirmThen({ title: resetLabel() + '?', message: 'This removes every entry from ' + what + ' on Home. It fills again as you play. Your play history, favorites, playlists and library are not touched.', ok: 'Reset' }, function(){
         if(typeof clearHeroEntries === 'function') clearHeroEntries();
       });
@@ -63182,12 +63685,14 @@
     if(cfInfoSel) cfInfoSel.addEventListener('change', function(){ carouselCfg.cfInfo = cfInfoSel.value !== 'off'; save(); if(typeof coverFlow !== 'undefined' && coverFlow && coverFlow.relayout) coverFlow.relayout(); });
     if(frameSel) frameSel.addEventListener('change', function(){ carouselCfg.frame = frameSel.value === 'framed'; save(); applyCarousel(); requestAnimationFrame(function(){ fitHeroTitles(); heroScrollTo(heroIndex(), false); }); });
     if(posSel) posSel.addEventListener('change', function(){ carouselCfg.textPos = posSel.value === 'above' ? 'above' : 'below'; save(); applyCarousel(); requestAnimationFrame(function(){ fitHeroTitles(); heroScrollTo(heroIndex(), false); }); });
+    var libViewSel = document.getElementById('libViewSelect');
+    if(libViewSel) libViewSel.addEventListener('change', function(){ if(window.__libViewSet) window.__libViewSet(libViewSel.value === 'rolo'); });
     if(headSel) headSel.addEventListener('change', function(){ carouselCfg.heading = headSel.value === 'on'; save(); applyCarousel(); });
     // (Build 603: auto-advance removed.)
     // Build 642 (Mark): themes carry the carousel's settings.
     window.ampCarouselSet = function(c){
       var prev = carouselCfg.mode;
-      carouselCfg.mode = c.mode === 'flow' || c.mode === 'none' || c.mode === 'card' || c.mode === 'edit' ? c.mode : 'slides';
+      carouselCfg.mode = c.mode === 'flow' || c.mode === 'none' || c.mode === 'card' || c.mode === 'edit' || c.mode === 'rolo' ? c.mode : 'slides';
       if(c.cardSize === 's' || c.cardSize === 'm' || c.cardSize === 'l') carouselCfg.cardSize = c.cardSize;
       if(c.textPos) carouselCfg.textPos = c.textPos === 'above' ? 'above' : 'below';
       carouselCfg.frame = c.frame === true;
@@ -64691,6 +65196,7 @@
       var b = document.body.classList;
       if(b.contains('np-open') || b.contains('epg-land') || b.contains('drawer-open') || b.contains('search-open') || b.contains('rotate-lock')) return true;
       if(editing()) return true;
+      if(target && target.closest && target.closest('.rolo-stage')) return true;
       if(window.scrollY > 0 || (document.scrollingElement && document.scrollingElement.scrollTop > 0)) return true;
       for(var el = target; el && el !== document.body && el.nodeType === 1; el = el.parentElement){
         var cs = getComputedStyle(el);
