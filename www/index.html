@@ -2108,7 +2108,7 @@
   /* Build 503 (Mark): Home's Favorites / Playlists / Top 100 tabs, and the Featured card under the carousel. */
   .home-group-tabs{ display:flex; align-items:center; gap:8px; margin:55px 0 10px; }   /* 40px from the carousel, the same as from any row to the next heading (build 400) */
   /* Build 816 (Mark): with no carousel on Home, half the space between the header and the tabs. */
-  #npHero[style*="display: none"] ~ #homeGroupTabs{ margin-top:14px; }
+  body.no-hero #homeGroupTabs, #npHero[style*="display:none"] ~ #homeGroupTabs, #npHero[style*="display: none"] ~ #homeGroupTabs{ margin-top:14px !important; }
   .home-group-tabs .home-tab{ flex:0 0 auto; }
   .home-group-all{ margin-left:auto; flex:0 0 auto; background:none; border:0; color:var(--accent); font:inherit; font-size:13px; font-weight:600; padding:8px 2px; cursor:pointer; }
   body.home-grouped .home-section.in-group > .home-section-head{ display:none; }
@@ -63250,6 +63250,13 @@
       slide._play.setAttribute('aria-label', pause ? 'Pause' : (slide._entry ? 'Shuffle ' + slide._entry.name : 'Play'));
     });
   }
+  // Build 817: body.no-hero whenever the carousel isn't showing, however it was hidden (Home spacing).
+  (function(){
+    if(!npHero) return;
+    var sync = function(){ var off = getComputedStyle(npHero).display === 'none'; if(document.body.classList.contains('no-hero') !== off) document.body.classList.toggle('no-hero', off); };
+    try{ new MutationObserver(sync).observe(npHero, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] }); }catch(e){}
+    sync(); setInterval(sync, 1500);
+  })();
   function syncNpHeroShown(){
     if(!npHero) return;
     var show = carouselCfg.mode !== 'none' && heroSlides.length > 0 && document.body.classList.contains('home-stacked') && onHomeView;
