@@ -1016,12 +1016,12 @@
   /* Build 812: Rolodex */
   .rolo{ position:relative; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
   .rolo[hidden], .rolo [hidden]{ display:none !important; }
-  .rolo-head{ height:56px; margin:0 0 6px; overflow:hidden; box-sizing:border-box; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .rolo-head{ position:absolute; left:0; right:0; z-index:2500; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,0) 0, var(--rolo-bg, #000) 62%); margin:0; overflow:hidden; box-sizing:border-box; justify-content:flex-end !important; padding-bottom:4px !important; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
   .rolo-title, .rolo-sub{ max-width:100%; width:100%; white-space:nowrap; overflow:hidden; line-height:1.25; }
   .rolo-title{ margin:0; font-family:inherit; font-weight:700; font-size:20px; color:var(--text); }
   .rolo-sub{ font-size:14px; color:var(--text-dim, var(--muted)); }
   .rolo-wrap{ white-space:normal; line-height:1.1; }
-  .rolo-head-open{ cursor:pointer; }
+  .rolo-head-open{ cursor:pointer; pointer-events:auto; }
   .rolo-stage{ position:relative; width:100%; overflow:hidden; touch-action:none; contain:layout paint; transform:translateZ(0); }
   .rolo-card{ position:absolute; left:50%; top:0; transform-origin:50% 0; border-radius:var(--r-tile, 8.5px); overflow:hidden; background:var(--art-bg, #23252c);
     box-shadow:0 -3px 8px rgba(0,0,0,.45); backface-visibility:hidden; will-change:transform; contain:layout paint; cursor:pointer; }
@@ -24116,7 +24116,7 @@
   var libViewRolo = false;
   try{ libViewRolo = localStorage.getItem(LIBVIEW_KEY) === 'rolo'; }catch(e){}
   // Where each cover's top edge sits, as a share of the cover's width, by places behind the front one.
-  var ROLO_Y = [[-2, .66], [-1, .356], [0, 0], [1, -.30], [2, -.55], [3, -.75], [4, -.85], [5, -.915], [6, -.955], [7, -.975]];
+  var ROLO_Y = [[-3, 1.15], [-2, .9], [-1, .6], [0, 0], [1, -.30], [2, -.55], [3, -.75], [4, -.85], [5, -.915], [6, -.955], [7, -.975]];
   function roloY(p){
     if(p <= ROLO_Y[0][0]) return ROLO_Y[0][1];
     for(var i = 1; i < ROLO_Y.length; i++){
@@ -24125,18 +24125,17 @@
     }
     return ROLO_Y[ROLO_Y.length - 1][1];
   }
-  var ROLO_UP = .92, ROLO_DOWN = .58;   // room above the front cover's top edge, and below it (shares of the width)
+  var ROLO_UP = .92, ROLO_DOWN = .88, ROLO_FRONT = .58;   // build 824: the front cover's own height (.58), then room for the titles   // room above the front cover's top edge, and below it (shares of the width)
   // hooks: key(item), paint(face, item), head() -> {title, sub}, info(item) -> {title, sub}, play(item),
   // open(item), tap(item) -> true when a tap opens it instead of lifting it, playing(item), emptyText(),
   // width(hostWidth, hostHeight) -> the cover's width.
   function createRolodex(host, hooks){
     var root = document.createElement('div');
     root.className = 'rolo';
-    root.innerHTML = '<div class="rolo-head"><h2 class="rolo-title"></h2><div class="rolo-sub"></div></div>' +
-      '<div class="rolo-stage"></div><div class="rolo-empty" hidden></div>';
+    root.innerHTML = '<div class="rolo-stage"></div><div class="rolo-head"><h2 class="rolo-title"></h2><div class="rolo-sub"></div></div>' +
+      '<div class="rolo-empty" hidden></div>';
     host.appendChild(root);
-    var head = root.firstChild, titleEl = head.firstChild, subEl = head.lastChild;
-    var stage = root.children[1], empty = root.children[2];
+    var stage = root.children[0], head = root.children[1], titleEl = head.firstChild, subEl = head.lastChild, empty = root.children[2];
     var playBtn = document.createElement('button');
     playBtn.type = 'button'; playBtn.className = 'rolo-play';
     var items = [], pos = 0, sel = -1, live = {}, W = 0, H = 0, SW = 0, SQ = 1;
@@ -24153,6 +24152,16 @@
       SQ = hooks.squash || 1;
       H = Math.round(W * (ROLO_UP * SQ + ROLO_DOWN));
       stage.style.height = H + 'px';
+      var ft = Math.round(W * (ROLO_UP * SQ + ROLO_FRONT));
+      head.style.top = (stage.offsetTop + ft) + 'px';
+      head.style.height = (H - ft) + 'px';
+      // The fade ends in whatever is actually behind the stack.
+      for(var bgEl = root, bg = ''; bgEl && bgEl.nodeType === 1; bgEl = bgEl.parentElement){
+        var bc = getComputedStyle(bgEl).backgroundColor;
+        if(bc && bc !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bc)){ bg = bc; break; }
+      }
+      if(!bg) bg = getComputedStyle(document.documentElement).backgroundColor || '#000';
+      head.style.setProperty('--rolo-bg', bg);
       for(var k in live) size(live[k]);
       return true;
     }
@@ -24186,12 +24195,12 @@
           sc = .96 - q * .04; rx = -38; op = Math.abs(i - sel) > 5 ? 0 : 1; shade = Math.min(.82, .52 + q * .07); z = 1000 - q;
         }
       } else {
-        y = W * (ROLO_UP * SQ + roloY(p) * SQ);
+        y = W * (ROLO_UP * SQ + roloY(p) * (p > 0 ? SQ : 1));
         sc = Math.max(.6, 1 - .05 * p);
-        rx = -38 - (p < 0 ? Math.min(1.5, -p) * 16 : 0);
+        rx = -38 - (p < 0 ? Math.min(2.5, -p) * 9 : 0);
         shade = p > 0 ? Math.min(.4, p * .06) : 0;
         if(p > 5.6) op = Math.max(0, 1 - (p - 5.6) / 1.4);
-        if(p < -1.2) op = Math.max(0, 1 - (-p - 1.2) / .6);
+        if(p < -2.2) op = Math.max(0, 1 - (-p - 2.2) / .8);
         z = 1000 - Math.round(p * 10);
       }
       var tf = 'translate3d(0,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ') perspective(' + Math.round(W * 1.7) + 'px) rotateX(' + rx.toFixed(1) + 'deg)';
@@ -24222,7 +24231,6 @@
       head.classList.toggle('rolo-head-open', sel >= 0);
       if(sel >= 0){ head.setAttribute('role', 'button'); head.tabIndex = 0; } else { head.removeAttribute('role'); head.removeAttribute('tabindex'); }
       fitText(titleEl, 20, 13); fitText(subEl, 14, 11);
-      head.style.justifyContent = titleEl.classList.contains('rolo-wrap') || subEl.classList.contains('rolo-wrap') ? 'flex-start' : '';
     }
     // One line each, shrunk to fit before anything wraps (a name is never cut off).
     function fitText(el, max, min){
@@ -25786,7 +25794,7 @@
         rolo = createRolodex(cfpHost, {
           key: rkey,
           squash: .7,
-          width: function(w, h){ return Math.min(w * .94, (h - 62) / (ROLO_UP * .7 + ROLO_DOWN)); },
+          width: function(w, h){ return Math.min(w * .94, (h - 4) / (ROLO_UP * .7 + ROLO_DOWN)); },
           paint: function(face, al){
             if(al.srcEl){
               var node = al.srcEl.querySelector ? (al.srcEl.querySelector('.tile-art') || al.srcEl) : al.srcEl;
