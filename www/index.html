@@ -24087,7 +24087,9 @@
   var SPD_NAMES = ['Slow', 'Normal', 'Fast', 'Faster', 'Very fast'], SPD_MUL = [0.6, 1, 1.5, 2.1, 2.8];
   var scrollSpd = { cf: 2, rolo: 2 };
   try{ var spd0 = JSON.parse(localStorage.getItem('radioPlayerScrollSpeed') || '{}'); ['cf', 'rolo'].forEach(function(k){ if(spd0[k] >= 1 && spd0[k] <= 5) scrollSpd[k] = Math.round(spd0[k]); }); }catch(e){}
-  function spdMul(k){ return SPD_MUL[scrollSpd[k] - 1] || 1; }
+  // Build 822: the Rolodex steps much harder (Very fast is about 6x the old speed).
+  var SPD_MUL_ROLO = [0.8, 1.6, 2.6, 4, 6];
+  function spdMul(k){ return (k === 'rolo' ? SPD_MUL_ROLO : SPD_MUL)[scrollSpd[k] - 1] || 1; }
   function spdSync(){
     document.querySelectorAll('.lib-rolo-only').forEach(function(r){ r.hidden = !libViewRolo; });
     var lvs = document.getElementById('libViewSelect'); if(lvs) lvs.value = libViewRolo ? 'rolo' : 'flow';
@@ -24295,7 +24297,7 @@
       stopSpin();
       var p0 = pos, d = t - p0;
       if(Math.abs(d) < .001){ move(t, true); return; }
-      var dur = Math.max(220, Math.min(1100, 240 + Math.abs(d) * 90)), t0 = performance.now();
+      var dur = Math.max(220, Math.min(1000, 240 + Math.sqrt(Math.abs(d)) * 110)), t0 = performance.now();
       (function step(now){
         var u = Math.max(0, Math.min(1, ((now || performance.now()) - t0) / dur));
         move(p0 + d * (1 - Math.pow(1 - u, 3)));
@@ -24352,7 +24354,7 @@
       if(sel >= 0) return;
       var a = d.samples[0], b = d.samples[d.samples.length - 1], v = 0;
       if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 90) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000) / (W * .27) * spdMul('rolo');
-      var carry = Math.max(-12, Math.min(12, v * .22));
+      var cmx = 10 * spdMul('rolo'), carry = Math.max(-cmx, Math.min(cmx, v * .3));
       spinTo(clamp(Math.round(pos + carry)));
     }
     stage.addEventListener('pointerup', end);
