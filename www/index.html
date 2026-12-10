@@ -1016,7 +1016,7 @@
   /* Build 812: Rolodex */
   .rolo{ position:relative; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
   .rolo[hidden], .rolo [hidden]{ display:none !important; }
-  .rolo-head{ position:absolute; left:0; right:0; z-index:2500; pointer-events:none; background:linear-gradient(to bottom, rgba(0,0,0,0) 0, var(--rolo-bg, #000) 62%); margin:0; overflow:hidden; box-sizing:border-box; justify-content:flex-end !important; padding-bottom:4px !important; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .rolo-head{ position:absolute; left:0; right:0; z-index:2500; pointer-events:none; background:linear-gradient(to bottom, rgba(var(--rolo-rgb, 0,0,0), 0) 0, rgba(var(--rolo-rgb, 0,0,0), .35) 8%, rgba(var(--rolo-rgb, 0,0,0), .68) 18%, rgba(var(--rolo-rgb, 0,0,0), .88) 28%, rgba(var(--rolo-rgb, 0,0,0), .97) 38%, var(--rolo-bg, #000) 46%); margin:0; overflow:hidden; box-sizing:border-box; justify-content:flex-end !important; padding-bottom:4px !important; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
   .rolo-title, .rolo-sub{ max-width:100%; width:100%; white-space:nowrap; overflow:hidden; line-height:1.25; }
   .rolo-title{ margin:0; font-family:inherit; font-weight:700; font-size:20px; color:var(--text); }
   .rolo-sub{ font-size:14px; color:var(--text-dim, var(--muted)); }
@@ -24154,14 +24154,16 @@
       stage.style.height = H + 'px';
       var ft = Math.round(W * (ROLO_UP * SQ + ROLO_FRONT));
       head.style.top = (stage.offsetTop + ft) + 'px';
-      head.style.height = (H - ft) + 'px';
+      head.style.height = (H - ft + 2) + 'px';
       // The fade ends in whatever is actually behind the stack.
       for(var bgEl = root, bg = ''; bgEl && bgEl.nodeType === 1; bgEl = bgEl.parentElement){
         var bc = getComputedStyle(bgEl).backgroundColor;
         if(bc && bc !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bc)){ bg = bc; break; }
       }
       if(!bg) bg = getComputedStyle(document.documentElement).backgroundColor || '#000';
-      head.style.setProperty('--rolo-bg', bg);
+      var rgb = (bg.match(/\d+(\.\d+)?/g) || [0, 0, 0]).slice(0, 3).join(',');
+      head.style.setProperty('--rolo-bg', 'rgb(' + rgb + ')');
+      head.style.setProperty('--rolo-rgb', rgb);
       for(var k in live) size(live[k]);
       return true;
     }
