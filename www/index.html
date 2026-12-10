@@ -24078,7 +24078,7 @@
   var libViewRolo = false;
   try{ libViewRolo = localStorage.getItem(LIBVIEW_KEY) === 'rolo'; }catch(e){}
   // Where each cover's top edge sits, as a share of the cover's width, by places behind the front one.
-  var ROLO_Y = [[-2, .66], [-1, .356], [0, 0], [1, -.30], [2, -.547], [3, -.752], [4, -.874], [5, -.944], [6, -.98]];
+  var ROLO_Y = [[-2, .66], [-1, .356], [0, 0], [1, -.30], [2, -.55], [3, -.75], [4, -.85], [5, -.915], [6, -.955], [7, -.975]];
   function roloY(p){
     if(p <= ROLO_Y[0][0]) return ROLO_Y[0][1];
     for(var i = 1; i < ROLO_Y.length; i++){
@@ -24087,7 +24087,7 @@
     }
     return ROLO_Y[ROLO_Y.length - 1][1];
   }
-  var ROLO_UP = .88, ROLO_DOWN = .58;   // room above the front cover's top edge, and below it (shares of the width)
+  var ROLO_UP = .92, ROLO_DOWN = .58;   // room above the front cover's top edge, and below it (shares of the width)
   // hooks: key(item), paint(face, item), head() -> {title, sub}, info(item) -> {title, sub}, play(item),
   // open(item), tap(item) -> true when a tap opens it instead of lifting it, playing(item), emptyText(),
   // width(hostWidth, hostHeight) -> the cover's width.
@@ -24148,10 +24148,10 @@
         }
       } else {
         y = W * (ROLO_UP + roloY(p));
-        sc = Math.max(.6, 1 - .052 * p);
+        sc = Math.max(.6, 1 - .05 * p);
         rx = -38 - (p < 0 ? Math.min(1.5, -p) * 16 : 0);
-        shade = p > 0 ? Math.min(.34, p * .07) : 0;
-        if(p > 4.2) op = Math.max(0, 1 - (p - 4.2) / 1.2);
+        shade = p > 0 ? Math.min(.4, p * .06) : 0;
+        if(p > 5.6) op = Math.max(0, 1 - (p - 5.6) / 1.4);
         if(p < -1.2) op = Math.max(0, 1 - (-p - 1.2) / .6);
         z = 1000 - Math.round(p * 10);
       }
