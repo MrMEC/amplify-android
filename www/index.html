@@ -1014,7 +1014,7 @@
   .cf-clone.gb-card .gb-card-icon{ left:50% !important; right:auto !important; top:50% !important; bottom:auto !important; width:56% !important; height:56% !important;
     transform:translate(-50%,-50%) rotate(22deg) !important; }
   /* Build 812: Rolodex */
-  .rolo{ position:relative; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  .rolo{ position:relative; isolation:isolate; width:100%; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
   .rolo[hidden], .rolo [hidden]{ display:none !important; }
   .rolo-head{ position:absolute; left:0; right:0; z-index:2500; pointer-events:none; background:linear-gradient(to bottom, rgba(var(--rolo-rgb, 0,0,0), 0) 0, rgba(var(--rolo-rgb, 0,0,0), .35) 8%, rgba(var(--rolo-rgb, 0,0,0), .68) 18%, rgba(var(--rolo-rgb, 0,0,0), .88) 28%, rgba(var(--rolo-rgb, 0,0,0), .97) 38%, var(--rolo-bg, #000) 46%); margin:0; overflow:hidden; box-sizing:border-box; justify-content:flex-end !important; padding-bottom:4px !important; padding:0 var(--main-pad, 21px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
   .rolo-title, .rolo-sub{ max-width:100%; width:100%; white-space:nowrap; overflow:hidden; line-height:1.25; }
@@ -8025,6 +8025,8 @@
     margin:0 calc(-1 * max(var(--set-pad), calc((100vw - 640px) / 2))) 4px; padding:6px 0 10px;
     background:var(--main-fill, var(--main-bg, var(--bg))); border-bottom:1px solid var(--border);
     box-shadow:0 8px 14px -12px rgba(0,0,0,.35); }
+  /* Build 826 (Mark): on the Carousel page the preview scrolls away with the page. */
+  [data-set-page="home-carousel"] .car-prev{ position:relative; top:auto; }
   .car-prev-in{ transform-origin:0 0; pointer-events:auto; box-sizing:border-box; padding:0 var(--main-pad); }
   /* Laid out exactly as on Home: inside Home's side margins, Flow running edge to edge. */
   .car-prev-in > .home-hero{ display:block !important; margin-top:0 !important; }
@@ -10571,6 +10573,14 @@
           </select>
         </div>
       </div>
+      </div>
+      <div class="settings-row">
+        <div class="set-text"><span class="settings-label" id="carouselSourceLabel">Show on Home</span><span class="set-desc">What Flow and Rolodex show</span></div>
+        <select class="settings-select" id="carouselSourceSelect" aria-labelledby="carouselSourceLabel">
+          <option value="recent">Recently Played</option>
+          <option value="albums">Albums</option>
+          <option value="artists">Artists</option>
+        </select>
       </div>
       <div class="settings-row">
         <div class="set-text"><span class="settings-label" id="carouselHeadingLabel">Show heading</span><span class="set-desc">Adds a &ldquo;Recently played&rdquo; heading above the carousel</span></div>
@@ -62862,7 +62872,25 @@
       return c ? channelToStation(c) : t;
     }catch(e){ return t; }
   }
+  // Build 826 (Mark): Flow and Rolodex can show the library's albums or artists instead of recently played.
+  function heroSourceOn(){ return (carouselCfg.mode === 'flow' || carouselCfg.mode === 'rolo') && (carouselCfg.source === 'albums' || carouselCfg.source === 'artists'); }
+  function heroSourceItems(){
+    var out = [], CAP = 250;
+    try{
+      if(carouselCfg.source === 'albums'){
+        var albums = buildAlbumIndex().filter(function(a){ return a.tracks && a.tracks.length; });
+        try{ albums = sortLibraryPage('albums', albums, libPlayedMaps()); }catch(e){}
+        albums.slice(0, CAP).forEach(function(al){ out.push(Object.assign({}, al.tracks[0], { _heroAlbum: al })); });
+      } else {
+        var arts = buildArtistIndex().filter(function(e){ return e.tracks && e.tracks.length && !e.videoOnly; });
+        try{ arts = sortLibraryPage('artists', arts, libPlayedMaps()); }catch(e){}
+        arts.slice(0, CAP).forEach(function(e){ out.push(Object.assign({}, e.tracks[0], { _heroArtist: true, artist: e.name })); });
+      }
+    }catch(e){ try{ noteAppError(e); }catch(e2){} }
+    return out;
+  }
   function heroItems(all){
+    if(heroSourceOn()){ var src = heroSourceItems(); if(src.length) return src; }
     var out = [], seen = {}, nowKey = null;
     try{ nowKey = currentStation ? favKey(heroFreshChannel(currentStation)) : null; }catch(e){}
     function add(t){
@@ -62901,7 +62929,7 @@
   var CAROUSEL_KEY = 'radioPlayerCarousel';
   var CAROUSEL_SIZES = { s: 170, m: 200, l: 230 };
   function carouselLoad(){
-    var d = { mode: 'slides', size: 'm', sizePx: 0, reflT: 0, shadeT: 0, boxT: 0, radius: null, tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true };
+    var d = { mode: 'slides', size: 'm', sizePx: 0, reflT: 0, shadeT: 0, boxT: 0, radius: null, tilt: 66, reflect: true, textPos: 'below', heading: false, cardSize: 'm', frame: false, flowInfo: true, cfInfo: true, source: 'recent' };
     try{
       var v = JSON.parse(localStorage.getItem(CAROUSEL_KEY) || 'null');
       if(v && v.frame === true) d.frame = true;   // build 701: Editorial's Framed card style
@@ -62909,6 +62937,7 @@
       if(v && v.cfInfo === false) d.cfInfo = false;       // build 702: Cover Flow (Albums), covers only
       if(v && typeof v === 'object'){
         if(v.mode === 'flow' || v.mode === 'none' || v.mode === 'card' || v.mode === 'edit' || v.mode === 'rolo') d.mode = v.mode;   // build 562: None, no carousel at all; build 643: Card, Editorial
+        if(v.source === 'albums' || v.source === 'artists') d.source = v.source;   // build 826: Flow and Rolodex
         if(v.textPos === 'above') d.textPos = 'above';
         if(v.cardSize === 's' || v.cardSize === 'm' || v.cardSize === 'l') d.cardSize = v.cardSize;
         if(v.heading === true) d.heading = true;
@@ -62940,7 +62969,7 @@
         if(item && item.type === 'zen'){ zenPaint(face, (item.zenId && zenPreset(item.zenId)) || { id: '_', art: 'stars' }); return; }
         renderStationArt(face, item);
       },
-      head: function(n){ return { title: 'Recently Played', sub: n + ' item' + (n === 1 ? '' : 's') }; },
+      head: function(n){ return { title: carouselCfg.source === 'albums' && heroSourceOn() ? 'Albums' : carouselCfg.source === 'artists' && heroSourceOn() ? 'Artists' : 'Recently Played', sub: '' }; },
       info: function(sl){
         var o = heroTextFor(sl._item, sl._entry);
         return { title: o.title, sub: [o.line, o.line2].filter(Boolean).join(' · ') || o.kicker };
@@ -63031,7 +63060,7 @@
     }catch(e){ return s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
   }
   function heroArtistEntry(t){
-    if(!t || !isLocalTrack(t)) return null;
+    if(!t || !isLocalTrack(t) || t._heroAlbum) return null;
     var name = (t.artist || '').trim();
     if(!name || name === UNKNOWN_ARTIST) return null;
     try{ return findArtistEntry(artistMatchKey(name)) || null; }catch(e){ return null; }
@@ -63082,6 +63111,8 @@
   function heroTextFor(item, entry){
     var o = { kicker: '', title: '', line: '', line2: '', desc: '' };
     if(item && item.type === 'zen'){ o.kicker = 'Zen Mix'; o.title = item.name || 'Zen'; return o; }
+    if(item && item._heroAlbum){ o.kicker = 'Album'; o.title = item._heroAlbum.album; o.line = item._heroAlbum.artist || ''; return o; }
+    if(item && item._heroArtist && entry){ o.kicker = 'Artist'; o.title = entry.name; o.desc = heroArtistBio(entry); return o; }
     if(entry){
       // Build 649 (Mark): a recent library song shows its title, artist and album. Card / Editorial lead with the song;
       // Slides and Flow keep the artist as the title and add the song under it.
@@ -63382,6 +63413,8 @@
     if(heroFlowOn()) layoutHeroFlow(false);
     syncNpHeroShown();
     heroRoloRender(roloFront);
+    if(window.carPreviewFit) setTimeout(window.carPreviewFit, 0);
+    var hh = document.querySelector('#npHeroHeading h2'); if(hh){ var ht = heroSourceOn() ? (carouselCfg.source === 'albums' ? 'Albums' : 'Artists') : 'Recently played'; if(hh.textContent !== ht) hh.textContent = ht; }
     heroPaintAround();
     syncNpHeroPlay();
   }
@@ -63399,6 +63432,7 @@
     var item = slide._item, entry = slide._entry;
     if(item && item.type === 'zen') return !!zenPlaying && (item.zenId ? zenCur === item.zenId && !zenDirty : (!zenCur || zenDirty));
     if(!item || !uiIsPlaying || !currentStation) return false;
+    if(item._heroAlbum){ var ha = item._heroAlbum; return queueLabel === ha.album && indexOfTrack(ha.tracks, currentStation) !== -1; }
     // A favourite playlist or artist Radio is "playing" while its shuffle is the queue.
     if(isPlaylistRadio(item) || isArtistRadio(item)) return !!radioCtx && radioCtx.label === item.name && queueLabel === item.name;
     if(isCustomStation(item)) return queueLabel === item.name && isQueueCurrent(currentStation);
@@ -63479,6 +63513,7 @@
     if(!item) return;
     if(item.type === 'zen'){ if(slideIsPlaying(slide)) zenToggle(); else if(item.zenId && (zenCur !== item.zenId || zenDirty)) zenSelect(item.zenId, true); else zenToggle(); return; }
     if(slideIsPlaying(slide)){ togglePlayPause(); return; }
+    if(item._heroAlbum){ playTrackInList(item._heroAlbum.tracks, item._heroAlbum.tracks[0], item._heroAlbum.album); return; }
     if(slide._entry){ playHeroArtistShuffle(slide._entry, item); return; }
     if(isOnAirItem(item)){ togglePlayPause(); return; }
     // A Top 100 song plays the way the chart plays it: its video, else its preview.
@@ -63824,6 +63859,9 @@
       var headRow = headSel && headSel.closest('.settings-row'); if(headRow) headRow.hidden = carouselCfg.mode === 'rolo';
       var lv = document.getElementById('libViewSelect'); if(lv) lv.value = libViewRolo ? 'rolo' : 'flow';
       document.querySelectorAll('.car-rolo-only').forEach(function(r){ r.hidden = carouselCfg.mode !== 'rolo'; });
+      var srcSel = document.getElementById('carouselSourceSelect');
+      if(srcSel){ srcSel.value = carouselCfg.source || 'recent'; var sr = srcSel.closest('.settings-row'); if(sr) sr.hidden = !(carouselCfg.mode === 'flow' || carouselCfg.mode === 'rolo'); }
+      if(srcSel && !srcSel._wired){ srcSel._wired = true; srcSel.addEventListener('change', function(){ carouselCfg.source = srcSel.value; save(); renderNpHero(true); if(window.carPreviewFit) setTimeout(window.carPreviewFit, 60); }); }
       document.querySelectorAll('.lib-rolo-only').forEach(function(r){ r.hidden = !libViewRolo; });
       if(posSel) posSel.value = carouselCfg.textPos;
       if(frameSel) frameSel.value = carouselCfg.frame ? 'framed' : 'plain';
@@ -63912,7 +63950,8 @@
       carouselCfg.boxT = (typeof c.boxT === 'number' && c.boxT >= 0 && c.boxT <= 100) ? Math.round(c.boxT) : 0;
       if(typeof c.tilt === 'number') carouselCfg.tilt = Math.max(0, Math.min(90, c.tilt));
       if(typeof c.reflect === 'boolean') carouselCfg.reflect = c.reflect;
-      save(); show(); applyCarousel(prev);
+      if(c.source) carouselCfg.source = c.source === 'albums' || c.source === 'artists' ? c.source : 'recent';
+      save(); show(); applyCarousel(prev); renderNpHero(true);
     };
     show();
     applyCarousel('slides');
