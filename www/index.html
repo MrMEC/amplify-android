@@ -8034,6 +8034,7 @@
   .car-prev-empty{ display:flex; align-items:center; justify-content:center; height:92px; margin:0 var(--set-pad, 18px);
     border:1.5px dashed var(--border); border-radius:12px; color:var(--text-dim); font-size:13px; text-align:center; padding:0 14px; }
   .car-prev-empty[hidden]{ display:none; }
+  #settingsPanel .settings-row[hidden]{ display:none !important; }   /* build 827: rows hidden for one look stay hidden */
   [data-set-page="home-carousel"] .settings-row{ padding:9px 0 !important; row-gap:6px !important; }
   [data-set-page="appearance-coverflow"] .settings-row{ padding:9px 0 !important; row-gap:6px !important; }
   #settingsPanel [data-set-page="home-carousel"] .set-desc{ display:none !important; }
@@ -10136,11 +10137,6 @@
         <span class="set-cat-text"><span class="set-cat-name">Theme Settings</span><span class="set-cat-sub">Theme presets, light or dark, AMOLED black, accent</span></span>
         <i class="fa-solid fa-chevron-right set-cat-chev" aria-hidden="true"></i>
       </button>
-      <button type="button" class="set-cat" data-set-cat="appearance-coverflow">
-        <span class="set-cat-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="5.5" width="10" height="13" rx="1.4"/><path d="M4 8v8M20 8v8M1.5 10v4M22.5 10v4"/></svg></span>
-        <span class="set-cat-text"><span class="set-cat-name">Cover Flow</span><span class="set-cat-sub">Cover size, tilt, corners, reflection and shadow</span></span>
-        <i class="fa-solid fa-chevron-right set-cat-chev" aria-hidden="true"></i>
-      </button>
       <button type="button" class="set-cat" data-set-cat="appearance-sizes">
         <span class="set-cat-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/><rect x="14.5" y="14.5" width="6" height="6" rx="1.2"/><path d="M14 6h6M17 3v6"/></svg></span>
         <span class="set-cat-text"><span class="set-cat-name">Sizes &amp; text</span><span class="set-cat-sub">Cover and artwork sizes, lines of text</span></span>
@@ -10582,27 +10578,8 @@
           <option value="artists">Artists</option>
         </select>
       </div>
-      <div class="settings-row">
-        <div class="set-text"><span class="settings-label" id="carouselHeadingLabel">Show heading</span><span class="set-desc">Adds a &ldquo;Recently played&rdquo; heading above the carousel</span></div>
-        <select class="settings-select" id="carouselHeadingSelect" aria-labelledby="carouselHeadingLabel">
-          <option value="off">Off</option>
-          <option value="on">On</option>
-        </select>
-      </div>
-        <div class="settings-row settings-row--stack car-tilt-row spd-row car-rolo-only" data-spd="rolo">
-          <span class="settings-label">Rolodex scroll speed <span class="font-size-val spd-val">Normal</span></span>
-          <input type="range" class="font-range spd-range" min="1" max="5" step="1" value="2" aria-label="Rolodex scroll speed">
-        </div>
-      <div class="settings-row settings-row--stack car-reset-row">
-        <span class="settings-label car-reset-label">Start fresh</span>
-        <span class="set-desc" id="carouselResetDesc">Clears every slide so the carousel starts fresh from what you play next.</span>
-        <button type="button" class="settings-data-btn" id="carouselResetBtn">Reset Slides</button>
-      </div>
-</section>
-    <section class="set-page" data-set-page="appearance-coverflow" data-set-title="Cover Flow" data-set-parent="appearance" hidden>
-      <!-- Build 729 (Mark): Cover Flow has its own page; the Carousel page keeps only the choice of Flow. The Home carousel
-           is shown here at its real size while the page is open, so every change is seen as it is made. -->
-      <div id="carouselFlowOpts">
+      <!-- Build 827 (Mark): Cover Flow settings live under Flow here (their own Appearance page is gone). -->
+      <div id="carouselFlowOpts" hidden>
         <div class="set-desc set-desc-block">Used by the Flow carousel on Home, and by Cover Flow in your Library (Albums, Artists and the rest).</div>
         <!-- Build 718 (Mark): cover size and reflection transparency are sliders. -->
         <div class="settings-row settings-row--stack car-tilt-row">
@@ -10658,7 +10635,23 @@
           </select>
         </div>
       </div>
-    </section>
+      <div class="settings-row">
+        <div class="set-text"><span class="settings-label" id="carouselHeadingLabel">Show heading</span><span class="set-desc">Adds a &ldquo;Recently played&rdquo; heading above the carousel</span></div>
+        <select class="settings-select" id="carouselHeadingSelect" aria-labelledby="carouselHeadingLabel">
+          <option value="off">Off</option>
+          <option value="on">On</option>
+        </select>
+      </div>
+        <div class="settings-row settings-row--stack car-tilt-row spd-row car-rolo-only" data-spd="rolo">
+          <span class="settings-label">Rolodex scroll speed <span class="font-size-val spd-val">Normal</span></span>
+          <input type="range" class="font-range spd-range" min="1" max="5" step="1" value="2" aria-label="Rolodex scroll speed">
+        </div>
+      <div class="settings-row settings-row--stack car-reset-row">
+        <span class="settings-label car-reset-label">Start fresh</span>
+        <span class="set-desc" id="carouselResetDesc">Clears every slide so the carousel starts fresh from what you play next.</span>
+        <button type="button" class="settings-data-btn" id="carouselResetBtn">Reset Slides</button>
+      </div>
+</section>
 
     <section class="set-page" data-set-page="home-favorites" data-set-title="Favorites" data-set-parent="home" hidden>
       <h3 class="set-sub">Favorites on Home</h3>
@@ -63838,7 +63831,7 @@
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       // Build 603 (Mark): these are Cover Flow's settings too, so they always show.
-      if(opts) opts.hidden = false;
+      if(opts) opts.hidden = carouselCfg.mode !== 'flow';
       if(sizeRng) sizeRng.value = String(flowSize(carouselCfg));
       if(sizeVal) sizeVal.textContent = flowSize(carouselCfg) + ' px';
       var rpx = typeof carouselCfg.radius === 'number' ? carouselCfg.radius : shapeRadiusPx();
