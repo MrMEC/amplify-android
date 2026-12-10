@@ -24293,14 +24293,19 @@
     }
     function stopSpin(){ if(raf){ cancelAnimationFrame(raf); raf = 0; } }
     // Coasts from where the finger left it and comes to rest on a whole cover.
-    function spinTo(t){
+    // Build 823: a fling starts at the finger's own speed and eases to rest over a long, gentle
+    // tail (ease-out to the 4th power), never stopping short.
+    function spinTo(t, v){
       stopSpin();
       var p0 = pos, d = t - p0;
       if(Math.abs(d) < .001){ move(t, true); return; }
-      var dur = Math.max(220, Math.min(1000, 240 + Math.sqrt(Math.abs(d)) * 110)), t0 = performance.now();
+      var dur;
+      if(v && v * d > 0) dur = Math.max(700, Math.min(3200, 4 * Math.abs(d) / Math.abs(v) * 1000));
+      else dur = Math.max(380, Math.min(1100, 380 + Math.sqrt(Math.abs(d)) * 170));
+      var t0 = performance.now();
       (function step(now){
         var u = Math.max(0, Math.min(1, ((now || performance.now()) - t0) / dur));
-        move(p0 + d * (1 - Math.pow(1 - u, 3)));
+        move(p0 + d * (1 - Math.pow(1 - u, 4)));
         raf = u < 1 ? requestAnimationFrame(step) : 0;
       })(t0);
     }
@@ -24354,8 +24359,8 @@
       if(sel >= 0) return;
       var a = d.samples[0], b = d.samples[d.samples.length - 1], v = 0;
       if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 90) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000) / (W * .27) * spdMul('rolo');
-      var cmx = 10 * spdMul('rolo'), carry = Math.max(-cmx, Math.min(cmx, v * .3));
-      spinTo(clamp(Math.round(pos + carry)));
+      var cmx = 10 * spdMul('rolo'), carry = Math.max(-cmx, Math.min(cmx, v * .45));
+      spinTo(clamp(Math.round(pos + carry)), v);
     }
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
@@ -25241,6 +25246,7 @@
         if(hit) return Promise.resolve(hit.url);
         return makeThumb(al).then(function(en){ if(!en) return null; thumbCache.set(tk, en); trimThumbs(); return en.url; });
       },
+      thumbNow: function(al){ var hit = thumbCache.get(thumbKey(al)); return hit ? hit.url : null; },
       forgetThumbs: forgetThumbs,
       // Build 721: what is in front, for carrying it over when the phone turns (portrait <-> sideways).
       current: function(){
@@ -25753,6 +25759,28 @@
             { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
         }, 170);
       }
+      // Build 823: covers load a few at a time, those nearest the front first; covers already
+      // scrolled away are skipped, so a fast scroll doesn't leave the visible ones waiting.
+      var roloQ = [], roloBusy = 0;
+      function roloPut(face, url, now){
+        var img = document.createElement('img');
+        img.alt = ''; img.decoding = 'async'; img.draggable = false;
+        var put = function(){ face.innerHTML = ''; face.style.background = '#000'; face.appendChild(img); };
+        img.src = url;
+        if(now){ put(); return; }
+        if(img.decode) img.decode().then(put, put); else img.onload = put;
+      }
+      function roloPump(){
+        while(roloBusy < 3 && roloQ.length){
+          var p = rolo ? rolo._state().pos : 0, best = -1, bd = 1e9;
+          roloQ = roloQ.filter(function(j){ return j.face.isConnected; });
+          roloQ.forEach(function(j, n){ var c = j.face.parentNode; var dd = Math.abs((c && c._i != null ? c._i : 0) - p); if(dd < bd){ bd = dd; best = n; } });
+          if(best < 0) return;
+          var job = roloQ.splice(best, 1)[0];
+          roloBusy++;
+          cfpFlow.thumb(job.al).then(function(j){ return function(url){ if(url && j.face.isConnected) roloPut(j.face, url); }; }(job), function(){}).then(function(){ roloBusy--; roloPump(); });
+        }
+      }
       function build(){
         if(rolo) return rolo;
         rolo = createRolodex(cfpHost, {
@@ -25767,16 +25795,12 @@
               face.appendChild(c);
               return;
             }
+            var hit = cfpFlow.thumbNow(al);
+            if(hit){ roloPut(face, hit, true); return; }
             var src = artSourceForTracks(al.tracks) || { name: al.album };
             applyPlaceholderArt(face, favKey(src), { name: al.album });
-            cfpFlow.thumb(al).then(function(url){
-              if(!url) return;
-              var img = document.createElement('img');
-              img.alt = ''; img.decoding = 'async'; img.draggable = false;
-              var put = function(){ face.innerHTML = ''; face.style.background = '#000'; face.appendChild(img); };
-              img.src = url;
-              if(img.decode) img.decode().then(put, put); else img.onload = put;
-            });
+            roloQ.push({ face: face, al: al });
+            roloPump();
           },
           head: function(n){
             if(order === 'items'){ var nm = names[cfpTab()] || ['Collection', 'item']; return { title: nm[0], sub: n + ' ' + nm[1] + (n === 1 ? '' : 's') }; }
