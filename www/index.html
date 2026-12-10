@@ -10405,6 +10405,10 @@
           <option value="rolo">Rolodex</option>
         </select>
       </div>
+        <div class="settings-row settings-row--stack car-tilt-row spd-row lib-rolo-only" data-spd="rolo">
+          <span class="settings-label">Rolodex scroll speed <span class="font-size-val spd-val">Normal</span></span>
+          <input type="range" class="font-range spd-range" min="1" max="5" step="1" value="2" aria-label="Rolodex scroll speed">
+        </div>
       <!-- Build 356 (Mark): Library Cleanup, the whole library checked for missing tags and covers. -->
       <button type="button" class="settings-row set-link-row" id="cleanupOpenBtn">
         <span class="set-text"><span class="settings-label">Library Cleanup</span><span class="set-desc">Find songs with missing tags and albums without a good cover, and fix them</span></span>
@@ -10575,6 +10579,10 @@
           <option value="on">On</option>
         </select>
       </div>
+        <div class="settings-row settings-row--stack car-tilt-row spd-row car-rolo-only" data-spd="rolo">
+          <span class="settings-label">Rolodex scroll speed <span class="font-size-val spd-val">Normal</span></span>
+          <input type="range" class="font-range spd-range" min="1" max="5" step="1" value="2" aria-label="Rolodex scroll speed">
+        </div>
       <div class="settings-row settings-row--stack car-reset-row">
         <span class="settings-label car-reset-label">Start fresh</span>
         <span class="set-desc" id="carouselResetDesc">Clears every slide so the carousel starts fresh from what you play next.</span>
@@ -10590,6 +10598,10 @@
         <div class="settings-row settings-row--stack car-tilt-row">
           <span class="settings-label" id="flowSizeLabel">Cover Flow cover size <span class="font-size-val" id="flowSizeVal">200 px</span></span>
           <input type="range" class="font-range" id="flowSizeRange" min="120" max="260" step="5" value="200" aria-labelledby="flowSizeLabel">
+        </div>
+        <div class="settings-row settings-row--stack car-tilt-row spd-row" data-spd="cf">
+          <span class="settings-label">Scroll speed <span class="font-size-val spd-val">Normal</span></span>
+          <input type="range" class="font-range spd-range" min="1" max="5" step="1" value="2" aria-label="Cover Flow scroll speed">
         </div>
         <div class="settings-row settings-row--stack car-tilt-row">
           <span class="settings-label" id="flowTiltLabel">Cover Flow tilt <span class="font-size-val" id="flowTiltVal">66&deg;</span></span>
@@ -24071,6 +24083,29 @@
     var t = flowCfg().reflT, k = (typeof t === 'number' && t > 0) ? Math.max(0, 1 - t / 100) : 1;
     document.documentElement.style.setProperty('--flow-refl-k', k.toFixed(2));
   }
+  // ---------- Build 821 (Mark): scroll speed for Cover Flow and the Rolodex, Slow to Very fast ----------
+  var SPD_NAMES = ['Slow', 'Normal', 'Fast', 'Faster', 'Very fast'], SPD_MUL = [0.6, 1, 1.5, 2.1, 2.8];
+  var scrollSpd = { cf: 2, rolo: 2 };
+  try{ var spd0 = JSON.parse(localStorage.getItem('radioPlayerScrollSpeed') || '{}'); ['cf', 'rolo'].forEach(function(k){ if(spd0[k] >= 1 && spd0[k] <= 5) scrollSpd[k] = Math.round(spd0[k]); }); }catch(e){}
+  function spdMul(k){ return SPD_MUL[scrollSpd[k] - 1] || 1; }
+  function spdSync(){
+    document.querySelectorAll('.lib-rolo-only').forEach(function(r){ r.hidden = !libViewRolo; });
+    var lvs = document.getElementById('libViewSelect'); if(lvs) lvs.value = libViewRolo ? 'rolo' : 'flow';
+    document.querySelectorAll('.spd-row').forEach(function(r){
+      var k = r.dataset.spd, inp = r.querySelector('.spd-range');
+      if(+inp.value !== scrollSpd[k]) inp.value = scrollSpd[k];
+      r.querySelector('.spd-val').textContent = SPD_NAMES[scrollSpd[k] - 1];
+    });
+  }
+  document.addEventListener('input', function(e){
+    var r = e.target && e.target.closest && e.target.closest('.spd-row');
+    if(!r || !e.target.classList.contains('spd-range')) return;
+    scrollSpd[r.dataset.spd] = +e.target.value;
+    try{ localStorage.setItem('radioPlayerScrollSpeed', JSON.stringify(scrollSpd)); }catch(err){}
+    spdSync();
+  });
+  setTimeout(spdSync, 0);
+  window.__scrollSpd = function(){ return scrollSpd; };
   // ---------- Build 812 (Mark): Rolodex ----------
   // A stack of covers tilted like records in a crate: Home's carousel (Settings > Home > Carousel) and, in the
   // Library, an alternative to Cover Flow. Swipe down to flip the front cover away, up to bring it back;
@@ -24292,7 +24327,7 @@
       d.samples.push([now, e.clientY]);
       while(d.samples.length > 2 && now - d.samples[0][0] > 100) d.samples.shift();
       if(sel >= 0){ if(dy > 34){ drag = null; settle(); } return; }
-      dragTo = rubber(d.p0 + dy / (W * .27));
+      dragTo = rubber(d.p0 + dy * spdMul('rolo') / (W * .27));
       if(!dragRaf) dragRaf = requestAnimationFrame(function(){ dragRaf = 0; if(drag && dragTo !== null) move(dragTo); });
     });
     function end(e){
@@ -24316,7 +24351,7 @@
       }
       if(sel >= 0) return;
       var a = d.samples[0], b = d.samples[d.samples.length - 1], v = 0;
-      if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 90) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000) / (W * .27);
+      if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 90) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000) / (W * .27) * spdMul('rolo');
       var carry = Math.max(-12, Math.min(12, v * .22));
       spinTo(clamp(Math.round(pos + carry)));
     }
@@ -24861,7 +24896,7 @@
         drag.pos0 = pos; drag.x0 = e.clientX; dx = 0;
         vel = 0; glide = null;
       }
-      var raw = drag.pos0 - dx / pxPerAlbum();
+      var raw = drag.pos0 - dx * spdMul('cf') / pxPerAlbum();
       pos = rubber(raw);
       var now = performance.now();
       drag.samples.push([now, raw]);
@@ -25825,6 +25860,7 @@
       libViewRolo = !!rolo;
       try{ localStorage.setItem(LIBVIEW_KEY, libViewRolo ? 'rolo' : 'flow'); }catch(e){}
       cfpViewApply();
+      spdSync();
       cfpLast = null;
       var all = stationsGrid.querySelectorAll('.sf-cfbtn');
       Array.prototype.forEach.call(all, function(b){ b.setAttribute('aria-label', ''); });
@@ -63564,7 +63600,7 @@
         try{ npHeroTrack.setPointerCapture(e.pointerId); }catch(err){}
         flowSetTransition('none');
       }
-      var raw = d.pos0 - dx / flowPxPerCover();
+      var raw = d.pos0 - dx * spdMul('cf') / flowPxPerCover();
       d.pos = flowRubber(raw);
       var now = performance.now();
       d.samples.push([now, raw]);
@@ -63587,7 +63623,7 @@
       var sm = d.samples, a = sm[0], b = sm[sm.length - 1], v = 0;
       if(a && b && b[0] - a[0] > 8 && performance.now() - b[0] < 80) v = (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
       // A flick carries on, but no more than three covers past where the finger left it.
-      var carry = Math.max(-3, Math.min(3, v * 0.12));
+      var cmax = 3 * spdMul('cf'), carry = Math.max(-cmax, Math.min(cmax, v * 0.12));
       var target = Math.max(0, Math.min(heroSlides.length - 1, Math.round(d.pos + carry)));
       var dist = Math.abs(target - d.pos);
       // Carries on from the finger's speed and brakes to a stop on the cover.
@@ -63751,6 +63787,8 @@
       if(editOpts) editOpts.hidden = carouselCfg.mode !== 'edit';
       var headRow = headSel && headSel.closest('.settings-row'); if(headRow) headRow.hidden = carouselCfg.mode === 'rolo';
       var lv = document.getElementById('libViewSelect'); if(lv) lv.value = libViewRolo ? 'rolo' : 'flow';
+      document.querySelectorAll('.car-rolo-only').forEach(function(r){ r.hidden = carouselCfg.mode !== 'rolo'; });
+      document.querySelectorAll('.lib-rolo-only').forEach(function(r){ r.hidden = !libViewRolo; });
       if(posSel) posSel.value = carouselCfg.textPos;
       if(frameSel) frameSel.value = carouselCfg.frame ? 'framed' : 'plain';
       if(flowInfoSel) flowInfoSel.value = carouselCfg.flowInfo === false ? 'off' : 'on';
