@@ -3657,6 +3657,22 @@
   }
   .np-genre-pill:hover{ color:var(--text); border-color:var(--accent-dim); }
   .np-controls{ display:flex; align-items:center; justify-content:center; gap:16px; }
+  /* Build 831: song / music video switch. */
+  .np-mv-switch{ display:inline-flex; align-self:center; justify-content:space-between; flex-shrink:0; box-sizing:border-box;
+    width:100px; height:40px; margin:0 auto 14px; padding:3px; border-radius:999px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.2); }
+  .np-mv-switch[hidden]{ display:none !important; }
+  .np-mv-switch button{ width:46px; height:32px; padding:0; border:0; border-radius:999px; background:none; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; color:var(--np-vivid, var(--accent)); }
+  .np-mv-switch button[aria-pressed="true"]{ background:var(--np-vivid, var(--accent)); color:color-mix(in srgb, var(--np-vivid, #fff) 16%, #000); }
+  .np-mv-switch svg{ width:20px; height:20px; }
+  body.rotate-lock .np-mv-switch{ order:1; align-self:flex-start; margin:0 0 10px; }
+  body:not(.rotate-lock) .now-playing-screen.np-vplayer .np-details > .np-mv-switch{ justify-self:center; margin:10px 0 0; }
+  /* The title and artist move up to make room, so Play and what follows stay where they are. */
+  @media (max-width:900px){
+    body:not(.rotate-lock):not(.npl) .now-playing-screen.np-has-mv:not(.np-vplayer) .np-details{ margin-top:-54px; }
+  }
+  /* Sideways: between the artist line and the progress bar. */
+  body.npl .np-details > .np-mv-switch{ grid-row:5; justify-self:start; margin:10px 0 0; }
   /* Deliberately the largest thing in the row -- it's the one control that matters at a
      glance, and it's sitting between four same-sized circles. Solid white on the artwork,
      as in the reference, rather than the accent it used when it sat on the page background. */
@@ -9745,6 +9761,8 @@
             <!-- What a live station is playing, when its stream names it. Hidden otherwise. -->
             <div class="np-onair" id="npOnAir" hidden></div>
             <div class="np-sub" id="npSub"></div>
+            <!-- Build 831 (Mark): a song with a music video: switch between the two, under the title. -->
+            <div class="np-mv-switch" id="npMvSwitch" role="group" aria-label="Song or music video" hidden><button type="button" id="npMvSong" aria-label="Song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><button type="button" id="npMvVideo" aria-label="Music video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.500-3"/></svg></button></div>
             <!-- Build 194: where this is playing while a Chromecast is connected. -->
             <div class="np-cast-note" id="npCastNote" hidden></div>
             <!-- Play in the middle, larger and solid; everything else is a small translucent
@@ -19088,6 +19106,7 @@
     renderNpRelated(st);
     syncNpVideoToggle(st);
     npYouTubeBtn.hidden = !isChartSong(st) || !sourceOn('youtube');
+    syncNpMvSwitch(st);
     vctlSync();
     if(typeof ytLiveSync === 'function') ytLiveSync();   // build 706
     updateNowPlayingFavState();
@@ -19138,6 +19157,140 @@
     closeNpMenu();
     if(uiIsPlaying && currentStation === st) togglePlayPause();   // the video has the sound now
     try{ window.open(youTubeSearchUrl(st), '_blank'); }catch(e){}
+  });
+  // ---------- Now Playing: the song's music video (build 831) ----------
+  // A song with a video shows a switch under its title. Looked for in this order: your music
+  // folders, your videos and Plex, archive.org, then YouTube. The first two are read on the spot;
+  // the other two are asked once per song while the app is open.
+  var mvNetFound = {};      // songKey -> { src, track | yt } | null (nothing) | false (asking)
+  var mvBack = null;        // { song, pos, video }: the song the video on screen was switched from
+  function mvSongOf(st){
+    if(!st) return null;
+    var ia = isPodcastTrack(st) && /^ia:/.test(String(st.guid || '')) && !st.isVideo && !st.archiveVideo && !isAudiobookGuid(st.guid);
+    if(!(isLocalTrack(st) || isChartSong(st) || ia)) return null;
+    var artist = String(st.artist || st.artistName || '').trim(), name = String(st.name || '').trim();
+    return (artist && name) ? { artist: artist, name: name, key: songKeyOf(artist, name) } : null;
+  }
+  function mvBareTitle(t){
+    return normTitle(plainTitle(String(t || '')).replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\s+-\s+[^-]*\b(remaster(ed)?|version|edit|mix)\b.*$/i, ''));
+  }
+  var MV_WRONG_RE = /\b(lyrics?|karaoke|cover|reaction|interview|tribute|instrumental|parody|lesson|tutorial|live)\b/i;
+  function mvFromMusicFolders(song){
+    var want = mvBareTitle(song.name), list = [], seen = {};
+    [artistMatchKey(mainArtistOf(song.artist)), artistMatchKey(song.artist)].forEach(function(k){
+      musicVideosFor(k).forEach(function(v){ if(!seen[v.uri]){ seen[v.uri] = 1; list.push(v); } });
+    });
+    var hit = list.filter(function(v){ return mvBareTitle(v.name) === want && (!MV_WRONG_RE.test(v.name) || MV_WRONG_RE.test(song.name)); })[0];
+    return hit ? { src: 'library', track: hit } : null;
+  }
+  // A short video among your own and Plex's whose name holds both the artist and the song.
+  function mvFromVideos(song){
+    var want = mvBareTitle(song.name), who = normTitle(mainArtistOf(song.artist));
+    if(!who) return null;
+    var byId = vlib().byId || {};
+    var ids = Object.keys(byId);
+    for(var i = 0; i < ids.length; i++){
+      var v = byId[ids[i]];
+      if(!v || v.kind === 'episode' || (v.duration && v.duration > 720)) continue;
+      var all = String(v.title || '') + ' ' + String(v.fileName || ''), n = normTitle(all);
+      if(n.indexOf(who) < 0 || n.indexOf(want) < 0 || (MV_WRONG_RE.test(all) && !MV_WRONG_RE.test(song.name))) continue;
+      var t = videoToTrack(v);
+      t.videoKind = 'music'; t.name = song.name; t.artist = song.artist;
+      return { src: v.plex ? 'plex' : 'library', track: t };
+    }
+    return null;
+  }
+  function mvFromArchive(song){
+    if(!sourceOn('archive')) return Promise.resolve(null);
+    var title = plainTitle(song.name).replace(/["\\]/g, ' '), artist = mainArtistOf(song.artist).replace(/["\\]/g, ' ');
+    var q = 'title:("' + title + '") AND (creator:("' + artist + '") OR title:("' + artist + '")) AND mediatype:(movies)';
+    var want = mvBareTitle(song.name), who = normTitle(artist);
+    return extJson(abUrl(q, 10), { 'Accept': 'application/json' }).then(function(d){
+      var doc = ((d && d.response && d.response.docs) || []).filter(function(x){
+        var t = String((x && x.title) || ''), n = normTitle(t);
+        var secs = archiveSeconds(x && x.runtime);
+        return x && x.identifier && n.indexOf(want) >= 0 && (n + normTitle(String(x.creator || ''))).indexOf(who) >= 0
+          && (!MV_WRONG_RE.test(t) || MV_WRONG_RE.test(song.name)) && !(secs > 720);
+      })[0];
+      if(!doc) return null;
+      return extJson('https://archive.org/metadata/' + encodeURIComponent(doc.identifier), { 'Accept': 'application/json' }).then(function(meta){
+        var ep = archivePlayables(meta, { id: doc.identifier, title: song.name, creator: song.artist, video: true })[0];
+        return ep && ep.isVideo && !(ep.duration > 720) ? { src: 'archive', track: ep } : null;
+      });
+    })['catch'](function(){ return null; });
+  }
+  function mvLookUp(song){
+    var near = mvFromMusicFolders(song) || mvFromVideos(song);
+    if(near) return near;
+    var had = mvNetFound[song.key];
+    if(had !== undefined) return had || null;
+    mvNetFound[song.key] = false;
+    mvFromArchive(song).then(function(a){
+      if(a) return a;
+      if(!sourceOn('youtube')) return null;
+      return findChartVideo({ artist: song.artist, name: song.name }).then(function(v){ return v ? { src: 'youtube', yt: { id: v.id, title: v.title } } : null; });
+    })['catch'](function(){ return null; }).then(function(found){
+      mvNetFound[song.key] = found;
+      var now = npTarget(), ns = mvSongOf(now);
+      if(found && ns && ns.key === song.key) syncNpMvSwitch(now);
+    });
+    return null;
+  }
+  // The song behind the video on screen, when it can be gone back to.
+  function mvSongBehind(st){
+    if(!st || !isOwnVideo(st)) return null;
+    if(mvBack && favKey(mvBack.video) === favKey(st)) return mvBack;
+    if(st.videoKind !== 'music') return null;
+    var t = libraryTrackForSong({ artist: st.artist, name: st.name });
+    return t ? { song: t, pos: 0, video: st } : null;
+  }
+  function syncNpMvSwitch(st){
+    var box = document.getElementById('npMvSwitch');
+    var behind = mvSongBehind(st), song = behind ? null : mvSongOf(st);
+    var found = song ? mvLookUp(song) : null;
+    // A source turned off since it was found.
+    if(found && ((found.src === 'youtube' && !sourceOn('youtube')) || (found.src === 'archive' && !sourceOn('archive')))) found = null;
+    box.hidden = !(behind || found);
+    nowPlayingScreen.classList.toggle('np-has-mv', !box.hidden);
+    box._found = found;
+    document.getElementById('npMvSong').setAttribute('aria-pressed', behind ? 'false' : 'true');
+    document.getElementById('npMvVideo').setAttribute('aria-pressed', behind ? 'true' : 'false');
+    var from = found ? { library: 'from your library', plex: 'from Plex', archive: 'from the Internet Archive', youtube: 'on YouTube' }[found.src] : '';
+    document.getElementById('npMvVideo').setAttribute('aria-label', 'Music video' + (from ? ' ' + from : ''));
+    // With the video a tap away, the search button on a preview has nothing to add.
+    if(found) npYouTubeBtn.hidden = true;
+  }
+  // Puts one of the pair in the other's place in the queue, so Next carries on as before.
+  function mvSwap(from, to){
+    var q = playQueue.slice(), i = indexOfTrack(q, from), radio = radioCtx;
+    if(i >= 0){ q[i] = to; setQueue(q, to, queueLabel); radioCtx = radio; }
+    playStation(to);
+    openNowPlaying(to, false);
+  }
+  document.getElementById('npMvVideo').addEventListener('click', function(){
+    var st = npTarget(), found = document.getElementById('npMvSwitch')._found;
+    if(!found || !mvSongOf(st)) return;
+    closeNpMenu();
+    // YouTube plays in its own player over this page; the song pauses and picks up on closing it.
+    if(found.src === 'youtube'){ openYtPlayer(found.yt, [found.yt], st.artist || st.artistName || ''); return; }
+    var pos = (currentStation && favKey(currentStation) === favKey(st)) ? (audio.currentTime || 0) : 0;
+    mvBack = { song: st, pos: pos, video: found.track };
+    mvSwap(st, found.track);
+  });
+  document.getElementById('npMvSong').addEventListener('click', function(){
+    var st = npTarget(), back = mvSongBehind(st);
+    if(!back) return;
+    closeNpMenu();
+    var song = back.song, at = back.pos;
+    mvBack = null;
+    if(at > 1 && !isChartSong(song)){
+      var seek = function(){
+        audio.removeEventListener('playing', seek);
+        if(currentStation === song){ try{ audio.currentTime = at; }catch(e){} }
+      };
+      audio.addEventListener('playing', seek);
+    }
+    mvSwap(st, song);
   });
   npFavBtn.addEventListener('click', function(){
     var st = npTarget();
