@@ -8930,6 +8930,8 @@
     html body div.menu-sheet.menu-sheet .np-menu-item.sheet-first{ border-top:0; }
     html body div.menu-sheet.menu-sheet .np-menu-item:active{ background:rgba(255,255,255,.08); }
     html body div.menu-sheet.menu-sheet .np-menu-item[hidden], html body div.menu-sheet.menu-sheet .np-menu-item[style*="display: none"], html body div.menu-sheet.menu-sheet .np-menu-item[style*="display:none"]{ display:none; }
+    html body div.menu-sheet.menu-sheet .np-menu-item.sheet-off{ display:none !important; }
+    html body div.menu-sheet.menu-sheet .np-menu-item.sheet-on:not([hidden]):not([style*="display: none"]):not([style*="display:none"]){ display:flex !important; }
     html body div.menu-sheet.menu-sheet .np-menu-item.danger{ color:#ff6b6f; }
     html body div.menu-sheet.menu-sheet .np-menu-item :is(i, .menu-svg, .ch-sort-check){ flex:0 0 24px; width:24px; font-size:19px; text-align:center; }
     html body div.menu-sheet.menu-sheet .np-menu-item .ch-sort-check i{ width:auto; flex:none; }
@@ -54116,7 +54118,14 @@
     var host = document.fullscreenElement || document.body;
     if(!m._home) m._home = m.parentNode;
     m._close = closeFn;
-    m.classList.remove('open');
+    // Which rows show is decided by the page the menu lives on (the video screen adds Favorite, say),
+    // so it is read there before the menu is moved out.
+    if(m._home && m._home !== document.body && m.parentNode !== m._home) m._home.appendChild(m);
+    m.classList.remove('menu-sheet', 'open');
+    var rows = m.querySelectorAll(':scope > .np-menu-item');
+    Array.prototype.forEach.call(rows, function(b){ b.classList.remove('sheet-on', 'sheet-off'); });
+    var shown = Array.prototype.map.call(rows, function(b){ return getComputedStyle(b).display !== 'none'; });
+    Array.prototype.forEach.call(rows, function(b, i){ b.classList.add(shown[i] ? 'sheet-on' : 'sheet-off'); });
     m.classList.add('menu-sheet');
     m.style.left = m.style.top = m.style.right = '';
     var h = m.querySelector(':scope > .menu-sheet-title');
@@ -54132,7 +54141,7 @@
     if(!m._swipe && typeof zenAttachSheetSwipe === 'function'){ m._swipe = true; zenAttachSheetSwipe(m, m, function(){ if(m._close) m._close(); }); }
     // no divider above the first row that shows
     var first = true;
-    Array.prototype.forEach.call(m.querySelectorAll(':scope > .np-menu-item'), function(b){
+    Array.prototype.forEach.call(rows, function(b){
       var shows = getComputedStyle(b).display !== 'none';
       b.classList.toggle('sheet-first', shows && first);
       if(shows) first = false;
@@ -54153,6 +54162,7 @@
   function menuRemove(m){
     if(!menuSheetDone(m)){ m.remove(); return; }
     m.removeAttribute('id');
+    m.className = 'menu-sheet';
     m.querySelectorAll('[id]').forEach(function(x){ x.removeAttribute('id'); });
     setTimeout(function(){ m.remove(); }, 400);
   }
