@@ -135,6 +135,13 @@ async def main():
         await pg.screenshot(path=f'{shots}/mvsw-video-light.png')
         await pg.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
         await pg.click('#npFootToggle'); await pg.wait_for_timeout(900)
+        await pg.set_viewport_size({'width': 678, 'height': 297}); await pg.wait_for_timeout(1500)
+        t = await pg.evaluate("""(()=>{ var b=document.getElementById('npMvSwitch'), r=b.getBoundingClientRect(), hit=[];
+          document.querySelectorAll('#npFloat button, #npBackBtn').forEach(function(e){ if(b.contains(e)) return; var k=e.getBoundingClientRect(); if(k.width && k.left<r.right && k.right>r.left && k.top<r.bottom && k.bottom>r.top) hit.push(e.id); });
+          return { in: r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0, hit: hit, box:[Math.round(r.left),Math.round(r.top),Math.round(r.width)] }; })()""")
+        check(t['in'] and not t['hit'], f'sideways video screen: the switch is on screen and covers no button {t}')
+        await pg.screenshot(path=f'{shots}/mvsw-video-side.png')
+        await pg.set_viewport_size({'width': 327, 'height': 675}); await pg.wait_for_timeout(1500)
         await pg.click('#npMvSong'); await pg.wait_for_timeout(1500)
         q = await pg.evaluate('__t.q()'); s = await pg.evaluate(SW)
         check(q['type'] == 'local' and q['cur'] == 'Bob Song 2' and q['idx'] == 1 and s['shown'] and s['on'] == 'false', f'Song goes back to the song in the queue {q} {s}')
