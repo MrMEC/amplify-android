@@ -3671,6 +3671,18 @@
   @media (max-width:900px){
     body:not(.rotate-lock):not(.npl) .now-playing-screen.np-has-mv:not(.np-vplayer) .np-details{ margin-top:-54px; }
   }
+  /* On the video screen: at the top, level with Minimize, and it leaves with it. */
+  .np-float .np-mv-switch{ position:absolute; top:var(--np-float-top, 16px); left:50%; margin:0; transform:translateX(-50%); pointer-events:auto;
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); background:rgba(20,20,22,.42); border-color:rgba(255,255,255,.16);
+    transition:transform .38s cubic-bezier(.4,0,.2,1), opacity .3s ease; }
+  body.np-immersive .np-float .np-mv-switch, body.hdr-autohide.hdr-hidden.np-open:not(.drawer-open) .np-float .np-mv-switch{
+    transform:translate(-50%, -90px); opacity:0; pointer-events:none; }
+  body.np-video-full .np-float .np-mv-switch{ display:none !important; }
+  html[data-theme="light"] .now-playing-screen.np-channel .np-float .np-mv-switch{
+    background:#e5e5ea; border-color:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; }
+  html[data-theme="light"] .now-playing-screen.np-channel .np-float .np-mv-switch button{ color:var(--text); }
+  html[data-theme="light"] .now-playing-screen.np-channel .np-float .np-mv-switch button[aria-pressed="true"]{ background:var(--np-vivid, var(--accent)); color:#fff; }
+  body.npl .np-float .np-mv-switch{ top:var(--npl-pad); left:auto; right:70px; transform:none; }
   /* Sideways: between the artist line and the progress bar. */
   body.npl .np-details > .np-mv-switch{ grid-row:5; justify-self:start; margin:10px 0 0; }
   /* Deliberately the largest thing in the row -- it's the one control that matters at a
@@ -19237,13 +19249,28 @@
     });
     return null;
   }
+  // A video's name often carries "(Official Video)" and the like, which the song's doesn't.
+  function mvSongForVideo(v){
+    var want = mvBareTitle(v.name), who = artistMatchKey(mainArtistOf(v.artist || ''));
+    if(!want || !who) return null;
+    return libraryTracks.filter(function(t){
+      return t && t.videoKind !== 'music' && t.name && artistMatchKey(mainArtistOf(t.artist || '')) === who && mvBareTitle(t.name) === want;
+    })[0] || null;
+  }
   // The song behind the video on screen, when it can be gone back to.
   function mvSongBehind(st){
     if(!st || !isOwnVideo(st)) return null;
     if(mvBack && favKey(mvBack.video) === favKey(st)) return mvBack;
     if(st.videoKind !== 'music') return null;
-    var t = libraryTrackForSong({ artist: st.artist, name: st.name });
+    var t = libraryTrackForSong({ artist: st.artist, name: st.name }) || mvSongForVideo(st);
     return t ? { song: t, pos: 0, video: st } : null;
+  }
+  // Build 833 (Mark): on the video screen it sits at the top, between Minimize and the profile
+  // picture; under the video it went away with the hidden details.
+  function mvPlace(box, top){
+    var float = document.getElementById('npFloat'), sub = document.getElementById('npSub');
+    if(top){ if(box.parentNode !== float) float.appendChild(box); }
+    else if(box.previousElementSibling !== sub) sub.parentNode.insertBefore(box, sub.nextSibling);
   }
   function syncNpMvSwitch(st){
     var box = document.getElementById('npMvSwitch');
@@ -19252,7 +19279,8 @@
     // A source turned off since it was found.
     if(found && ((found.src === 'youtube' && !sourceOn('youtube')) || (found.src === 'archive' && !sourceOn('archive')))) found = null;
     box.hidden = !(behind || found);
-    nowPlayingScreen.classList.toggle('np-has-mv', !box.hidden);
+    mvPlace(box, !!behind);
+    nowPlayingScreen.classList.toggle('np-has-mv', !box.hidden && !behind);
     box._found = found;
     document.getElementById('npMvSong').setAttribute('aria-pressed', behind ? 'false' : 'true');
     document.getElementById('npMvVideo').setAttribute('aria-pressed', behind ? 'true' : 'false');
