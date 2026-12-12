@@ -19161,8 +19161,8 @@
   // ---------- Now Playing: the song's music video (build 831) ----------
   // A song with a video shows a switch under its title. Looked for in this order: your music
   // folders, your videos and Plex, archive.org, then YouTube. The first two are read on the spot;
-  // the other two are asked once per song while the app is open.
-  var mvNetFound = {};      // songKey -> { src, track | yt } | null (nothing) | false (asking)
+  // the other two are asked once per song while the app is open (a miss, again after ten minutes).
+  var mvNetFound = {};      // songKey -> { src, track | yt } | { none: when } | false (asking)
   var mvBack = null;        // { song, pos, video }: the song the video on screen was switched from
   function mvSongOf(st){
     if(!st) return null;
@@ -19223,14 +19223,15 @@
     var near = mvFromMusicFolders(song) || mvFromVideos(song);
     if(near) return near;
     var had = mvNetFound[song.key];
-    if(had !== undefined) return had || null;
+    // A miss is asked again after ten minutes (the phone may simply have been offline).
+    if(had !== undefined && !(had && had.none && Date.now() - had.none > 600000)) return (had && !had.none) ? had : null;
     mvNetFound[song.key] = false;
     mvFromArchive(song).then(function(a){
       if(a) return a;
       if(!sourceOn('youtube')) return null;
       return findChartVideo({ artist: song.artist, name: song.name }).then(function(v){ return v ? { src: 'youtube', yt: { id: v.id, title: v.title } } : null; });
     })['catch'](function(){ return null; }).then(function(found){
-      mvNetFound[song.key] = found;
+      mvNetFound[song.key] = found || { none: Date.now() };
       var now = npTarget(), ns = mvSongOf(now);
       if(found && ns && ns.key === song.key) syncNpMvSwitch(now);
     });

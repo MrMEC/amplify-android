@@ -23,6 +23,9 @@ HOOK = ("window.__t = { mvPage: function(n){ pushView(); openMusicVideoArtist(ar
         " clearProbe: function(){ musicVideos.probed = {}; saveMusicVideos(); },"
         " scan: function(){ return scanMusicFolderVideos(); },"
         " next: function(){ return playNextInLine(); },"
+        " net: function(){ window.__asked = []; mvNetFound = {}; chartVideos[songKeyOf('Bob', 'Bob Song 3')] = { id: 'abcdefghijk', title: 'Bob - Bob Song 3' };"
+        "   extJson = function(u){ window.__asked.push(decodeURIComponent(u)); if(u.indexOf('advancedsearch') >= 0) return Promise.resolve({ response: { docs: decodeURIComponent(u).indexOf('Bob Song 1') >= 0 ? [{ identifier: 'bs1live', title: 'Bob - Bob Song 1 (Live)' }, { identifier: 'bs1', title: 'Bob - Bob Song 1', creator: 'Bob', runtime: '3:10' }] : [] } });"
+        "     return Promise.resolve({ files: [{ name: 'v.mp4', format: 'h.264', source: 'original', length: '190' }] }); }; },"
         " album: function(n){ var l = libraryTracks.filter(function(x){ return x.artist === 'Bob'; }).sort(function(a, b){ return a.name < b.name ? -1 : 1; }); var t = l.filter(function(x){ return x.name === n; })[0]; playTrackInList(l, t, 'Bob Album'); openNowPlaying(t, false); },"
         " ended: function(){ onLocalVideoEnded(); },"
         " npList: function(){ return { head: npCollectionHeading.textContent, rows: Array.from(npCollectionGrid.querySelectorAll('.vep-title')).map(function(e){ return e.textContent; }) }; } };\n")
@@ -123,6 +126,27 @@ async def main():
         await pg.click('#npMvSong'); await pg.wait_for_timeout(1500)
         q = await pg.evaluate('__t.q()'); s = await pg.evaluate(SW)
         check(q['type'] == 'local' and q['cur'] == 'Bob Song 2' and q['idx'] == 1 and s['shown'] and s['on'] == 'false', f'Song goes back to the song in the queue {q} {s}')
+        await pg.evaluate("__t.net()")
+        await pg.evaluate("__t.album('Bob Song 1')"); await pg.wait_for_timeout(1500)
+        s = await pg.evaluate(SW)
+        check(s['shown'] and 'Internet Archive' in s['label'], f'no local video: found on archive.org {s}')
+        await pg.click('#npMvVideo'); await pg.wait_for_timeout(1500)
+        q = await pg.evaluate('__t.q()'); s = await pg.evaluate(SW)
+        url = (await pg.evaluate('window.__loaded || {}')).get('url', '')
+        check(q['cur'] == 'Bob Song 1' and s['on'] == 'true' and '/download/bs1/v.mp4' in url, f'it plays, the live upload passed over {q} {url}')
+        await pg.click('#npMvSong'); await pg.wait_for_timeout(1500)
+        q = await pg.evaluate('__t.q()')
+        check(q['type'] == 'local' and q['cur'] == 'Bob Song 1', f'and back to the song {q}')
+        await pg.evaluate("__t.album('Bob Song 3')"); await pg.wait_for_timeout(1500)
+        s = await pg.evaluate(SW)
+        check(s['shown'] and 'YouTube' in s['label'], f'not on archive.org: found on YouTube {s}')
+        await pg.click('#npMvVideo'); await pg.wait_for_timeout(1500)
+        y = await pg.evaluate("[document.body.classList.contains('yt-open'), (document.querySelector('#ytOvFrame iframe') || {}).src || '']")
+        check(y[0] and 'abcdefghijk' in y[1], f'YouTube opens its player {y}')
+        await pg.screenshot(path=f'{shots}/mvsw-yt.png')
+        await pg.click('#ytBackBtn'); await pg.wait_for_timeout(1500)
+        q = await pg.evaluate('__t.q()'); y = await pg.evaluate("document.body.classList.contains('yt-open')")
+        check(not y and q['cur'] == 'Bob Song 3' and q['type'] == 'local', f'its Back button closes it, still on the song {y} {q}')
         await pg.set_viewport_size({'width': 678, 'height': 297}); await pg.wait_for_timeout(1500)
         await pg.screenshot(path=f'{shots}/mvsw-side.png')
         print('errors', errs)
