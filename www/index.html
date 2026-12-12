@@ -1109,7 +1109,7 @@
     padding:8px 6px; border-radius:12px;
     transition: background .15s ease;
   }
-  .song-row:hover{ background:var(--panel-2); }
+  @media (hover: hover){ .song-row:hover{ background:var(--panel-2); } }
   .song-row.shuffle-all-row{ cursor:pointer; }
   .song-row .song-row-art.shuffle-all-art{ display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--accent-text); }
   .shuffle-all-art .shuffle-icon{ width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -2577,7 +2577,7 @@
     color:var(--text);
     transition: background .3s ease;
   }
-  body.album-open .song-row:hover, body.artist-open .song-row:hover{ background:rgba(255,255,255,.09); }
+  @media (hover: hover){ body.album-open .song-row:hover, body.artist-open .song-row:hover{ background:rgba(255,255,255,.09); } }
   /* The tint is painted on the body, so the left panel sits on it too -- and the tokens above
      stopped at .main, which left the panel writing light mode's near-black text onto a dark
      cover colour. It takes the same overrides for the same reason. Desktop only: on a phone
@@ -6530,7 +6530,7 @@
   /* Block, so a long title stops at the edge of its column with an ellipsis instead of running
      on under the song's length. */
   .cf-track-title{ display:block; font-size:14px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .cf-track.playing .cf-track-title{ color:var(--accent, #fff); font-weight:600; }
+  .cf-track.playing .cf-track-title{ color:inherit; font-weight:700; }
   .cf-track-artist{ display:block; font-size:12px; line-height:16px; color:rgba(255,255,255,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .cf-track-time{ flex:0 0 auto; font-size:12.5px; color:rgba(255,255,255,.45); font-variant-numeric:tabular-nums; }
   /* Build 564 (Mark): Cover Flow in Light mode -- the page's own background, the reflections fading
@@ -8899,6 +8899,54 @@
   html.vt-slide::view-transition-old(vt-top), html.vt-slide::view-transition-old(vt-tabbar){ display:none; }
   html.vt-slide::view-transition-new(vt-nav), html.vt-slide::view-transition-new(vt-player),
   html.vt-slide::view-transition-new(vt-top), html.vt-slide::view-transition-new(vt-tabbar){ animation:none; }
+
+  /* ---------- Build 829 (Mark): the playing row has no fill; its title takes the page's own colour ---------- */
+  html body .song-row.playing.playing, html body .row-item.playing.playing{ background:transparent; }
+  body{ --row-hi:var(--text); }
+  body.album-open, body.artist-open{ --row-hi:var(--page-hi, #fff); }
+  html body .song-row.song-row.playing :is(.song-row-title, .song-row-num), html body .row-item.playing .row-name,
+  html body .artist-popular-row.playing .chart-rank{ color:var(--row-hi); }
+  html body .song-row.playing .song-row-bars span{ background:var(--row-hi); }
+  html body .now-playing-screen .song-row.song-row.playing :is(.song-row-title, .song-row-num), html body .now-playing-screen .row-item.playing .row-name{ color:var(--np-vivid, var(--text)); }
+  html body .now-playing-screen .song-row.playing .song-row-bars span{ background:var(--np-vivid, var(--text)); }
+  /* a finger leaves no hover box on a row or its More button */
+  @media (hover: none){
+    html body .song-row:hover, html body .row-more-btn.row-more-btn:hover{ background:transparent; }
+  }
+  /* ---------- Build 829 (Mark): every menu is the artist page's bottom sheet ---------- */
+  .menu-sheet-title{ display:none; }
+  @media (max-width: 900px){
+    html body div.menu-sheet.menu-sheet.menu-sheet{
+      display:block; position:fixed; left:0; right:0; bottom:0; top:auto; z-index:6100; visibility:hidden; transform:translateY(100%);
+      transition:transform .38s cubic-bezier(.22,.8,.24,1), visibility 0s linear .38s;
+      min-width:0; width:auto; max-width:none; margin:0; max-height:88%; overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box;
+      padding:22px 20px calc(env(safe-area-inset-bottom, 0px) + 14px); border:0; border-radius:24px 24px 0 0;
+      background:#0f1218; color:#f5f6f8; box-shadow:0 -8px 30px rgba(0,0,0,.4);
+    }
+    html body div.menu-sheet.menu-sheet.menu-sheet.open{ visibility:visible; transform:none; transition:transform .38s cubic-bezier(.22,.8,.24,1), visibility 0s; }
+    html body div.menu-sheet.menu-sheet.dragging{ transition:none; }
+    div.menu-sheet > .menu-sheet-title{ display:block; font-size:20px; font-weight:600; line-height:1.3; margin:0 0 8px; color:#fff; overflow-wrap:normal; word-break:normal; }
+    html body div.menu-sheet.menu-sheet .np-menu-item{ display:flex; align-items:center; justify-content:flex-start; text-align:left; width:100%; gap:16px; padding:16px 2px; margin:0; font-size:17px; line-height:1.35; border:0; border-top:1px solid rgba(255,255,255,.1); border-radius:0; background:none; color:#f5f6f8; }
+    html body div.menu-sheet.menu-sheet .np-menu-item.sheet-first{ border-top:0; }
+    html body div.menu-sheet.menu-sheet .np-menu-item:active{ background:rgba(255,255,255,.08); }
+    html body div.menu-sheet.menu-sheet .np-menu-item[hidden], html body div.menu-sheet.menu-sheet .np-menu-item[style*="display: none"], html body div.menu-sheet.menu-sheet .np-menu-item[style*="display:none"]{ display:none; }
+    html body div.menu-sheet.menu-sheet .np-menu-item.danger{ color:#ff6b6f; }
+    html body div.menu-sheet.menu-sheet .np-menu-item :is(i, .menu-svg, .ch-sort-check){ flex:0 0 24px; width:24px; font-size:19px; text-align:center; }
+    html body div.menu-sheet.menu-sheet .np-menu-item .ch-sort-check i{ width:auto; flex:none; }
+    html body div.menu-sheet.menu-sheet .np-menu-item .menu-svg{ height:22px; }
+    html body div.menu-sheet.menu-sheet :is(.ch-menu-label, .v-menu-head){ font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:rgba(255,255,255,.55); padding:18px 2px 4px; }
+    html body div.menu-sheet.menu-sheet .ch-menu-sep{ display:none; }
+    html body div.menu-sheet.menu-sheet .ch-menu-label{ border-top:1px solid rgba(255,255,255,.1); }
+    html body div.menu-sheet.menu-sheet .ch-menu-label + .np-menu-item, html body div.menu-sheet.menu-sheet .v-menu-head + .np-menu-item{ border-top:0; }
+    html body div.menu-sheet.menu-sheet .v-info-row{ padding:8px 2px; font-size:15px; }
+    html body div.menu-sheet.menu-sheet .v-info-k{ color:rgba(255,255,255,.55); }
+    html body div.menu-sheet.menu-sheet .v-info-v{ color:#f5f6f8; }
+    html body div.menu-sheet.menu-sheet .v-menu-note{ padding:8px 2px; color:rgba(255,255,255,.65); }
+    .menu-sheet-scrim{ position:fixed; inset:0; z-index:6090; background:rgba(0,0,0,.55); touch-action:none; opacity:0; visibility:hidden; transition:opacity .3s ease, visibility 0s linear .38s; }
+    .menu-sheet-scrim.open{ opacity:1; visibility:visible; transition:opacity .3s ease, visibility 0s; }
+  }
+  /* the artist sheet's long names wrap between words, never cut */
+  @media (max-width: 900px){ .artist-menu-title{ white-space:normal; overflow:visible; } }
 </style>
 <!-- Installed-app manifest. This is a single self-contained file with nowhere to put a
      separate manifest.json, so it is built here at load time and handed to Chrome as a data:
@@ -18685,6 +18733,9 @@
 
   function applyPageTint(colour){
     document.body.style.setProperty('--page-tint', colour || PAGE_TINT_FALLBACK);
+    // Build 829 (Mark): the playing song's title is a light shade of the page's own colour.
+    var hm = /hsl\(\s*([\d.]+)\s*,\s*([\d.]+)%/.exec(String(colour || ''));
+    document.body.style.setProperty('--page-hi', hm ? 'hsl(' + hm[1] + ',' + Math.round(Math.max(60, Math.min(85, hm[2] * 2))) + '%,76%)' : '#ffffff');
   }
   // The one call Album, Artist and Now Playing all make for their shared sidebar backdrop
   // (see .page-backdrop in the CSS). A plain background-image, not a pixel read, so unlike
@@ -19082,6 +19133,7 @@
   npYouTubeBtn.addEventListener('click', function(){
     var st = npTarget();
     if(!isChartSong(st)) return;
+    closeNpMenu();
     if(uiIsPlaying && currentStation === st) togglePlayPause();   // the video has the sound now
     try{ window.open(youTubeSearchUrl(st), '_blank'); }catch(e){}
   });
@@ -29479,7 +29531,7 @@
   // The sort icon in the header: a small menu, By Category or One List, the current one ticked.
   var channelSortMenu = null;
   function closeChannelSortMenu(){
-    if(channelSortMenu){ channelSortMenu.remove(); channelSortMenu = null; }
+    if(channelSortMenu){ menuRemove(channelSortMenu); channelSortMenu = null; }
     if(typeof videoSortHeaderBtnEl !== 'undefined' && videoSortHeaderBtnEl) videoSortHeaderBtnEl.setAttribute('aria-expanded', 'false');
   }
   function openChannelSortMenu(){
@@ -29518,6 +29570,7 @@
     m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
     channelSortMenu = m;
     videoSortHeaderBtnEl.setAttribute('aria-expanded', 'true');
+    menuSheet(m, lib ? 'Sort by' : 'View', closeChannelSortMenu);
   }
   videoSortHeaderBtnEl.addEventListener('click', function(e){
     e.stopPropagation();
@@ -29526,7 +29579,7 @@
   document.addEventListener('click', function(e){
     if(channelSortMenu && !channelSortMenu.contains(e.target)) closeChannelSortMenu();
   });
-  window.addEventListener('scroll', closeChannelSortMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeChannelSortMenu), { passive: true });
   // Now Playing is in channel mode for a TV channel: one played from Video, or one in My Channels.
   function isNpChannel(st){
     // Build 262: tuned in to one of your own channels (a video playing as a channel).
@@ -32156,7 +32209,7 @@
   setInterval(epgTick, 30000);
   // The corner button: the channels' order (A to Z, or the order arranged in Edit).
   var epgOrderMenu = null;
-  function closeEpgOrderMenu(){ if(epgOrderMenu){ epgOrderMenu.remove(); epgOrderMenu = null; } }
+  function closeEpgOrderMenu(){ if(epgOrderMenu){ menuRemove(epgOrderMenu); epgOrderMenu = null; } }
   function openEpgOrderMenu(anchor){
     if(epgOrderMenu){ closeEpgOrderMenu(); return; }
     var m = document.createElement('div');
@@ -32190,9 +32243,10 @@
     m.style.top = Math.round(r.bottom + 6) + 'px';
     m.style.left = Math.max(8, Math.round(r.left)) + 'px';
     epgOrderMenu = m;
+    menuSheet(m, 'Channel order', closeEpgOrderMenu);
   }
   document.addEventListener('click', function(e){ if(epgOrderMenu && !epgOrderMenu.contains(e.target)) closeEpgOrderMenu(); });
-  window.addEventListener('scroll', closeEpgOrderMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeEpgOrderMenu), { passive: true });
 
   // ---------- Program details (build 248) ----------
   // Pluto and Plex give each program pictures and a description. A playing channel shows the
@@ -33967,6 +34021,7 @@
     m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
     channelSortMenu = m;
     videoReorderHeaderBtnEl.setAttribute('aria-expanded', 'true');
+    menuSheet(m, 'Channels', closeChannelSortMenu);
   }
   function setGuideOrder(v){
     if(channelLayout === 'mixed'){
@@ -36696,6 +36751,7 @@
     var mr = m.getBoundingClientRect();
     if(mr.bottom > window.innerHeight - 10) m.style.top = Math.max(8, Math.round(r.top - mr.height - 4)) + 'px';
     videoMenu = m;
+    menuSheet(m, e.kind === 'channel' ? e.ch.name : e.kind === 'chart' ? e.item.name : (e.v.kind === 'episode' ? e.v.show : e.v.title), closeVideoMenu);
   }
   function buildContinueChannelTile(ch){
     var tile = document.createElement('div');
@@ -37484,9 +37540,9 @@
   var MV_SHUFFLE_SVG = '<svg class="album-shuffle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h3.2c1.3 0 2.5.6 3.2 1.7l4.2 6.6c.7 1.1 1.9 1.7 3.2 1.7H21"/><path d="M3 17h3.2c1.3 0 2.5-.6 3.2-1.7l.9-1.4"/><path d="M13.7 9.1l.9-1.4c.7-1.1 1.9-1.7 3.2-1.7H21"/><path d="M18.4 3.2L21.5 6l-3.1 2.8"/><path d="M18.4 14.2l3.1 2.8-3.1 2.8"/></svg>';
   // The page's More menu: Favorite (an artist with a page of their own), Play Next, Add to Queue.
   var mvMenu = null;
-  function closeMvMenu(){ if(mvMenu){ mvMenu.remove(); mvMenu = null; } }
+  function closeMvMenu(){ if(mvMenu){ menuRemove(mvMenu); mvMenu = null; } }
   document.addEventListener('click', function(e){ if(mvMenu && !mvMenu.contains(e.target) && !(e.target.closest && e.target.closest('.mv-more'))) closeMvMenu(); });
-  window.addEventListener('scroll', closeMvMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeMvMenu), { passive: true });
   function openMvMenu(anchor, a, list){
     if(mvMenu){ closeMvMenu(); return; }
     var m = document.createElement('div');
@@ -37518,13 +37574,14 @@
     var top = r.bottom + 6;
     if(top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
     m.style.left = left + 'px'; m.style.top = top + 'px';
+    menuSheet(m, a.title || a.name || (list[0] && list[0].name) || 'Music video', closeMvMenu);
   }
 
   // ---- fixing what the names got wrong: one menu per title
   var videoMenu = null;
-  function closeVideoMenu(){ if(videoMenu){ videoMenu.remove(); videoMenu = null; } }
+  function closeVideoMenu(){ if(videoMenu){ menuRemove(videoMenu); videoMenu = null; } }
   document.addEventListener('click', function(e){ if(videoMenu && !videoMenu.contains(e.target)) closeVideoMenu(); });
-  window.addEventListener('scroll', closeVideoMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeVideoMenu), { passive: true });
   function buildVideoMoreBtn(x, what){
     var b = document.createElement('button');
     b.type = 'button';
@@ -37630,6 +37687,7 @@
     var mr = m.getBoundingClientRect();
     if(mr.bottom > window.innerHeight - 10) m.style.top = Math.max(8, Math.round(r.top - mr.height - 6)) + 'px';
     videoMenu = m;
+    menuSheet(m, what === 'episode' ? (x.epTitle || x.title || x.show) : x.title, closeVideoMenu);
   }
 
   // ---- playing
@@ -38044,6 +38102,7 @@
       m.style.left = Math.max(8, Math.round((window.innerWidth - mr.width) / 2)) + 'px';
       m.style.top = Math.max(8, Math.round((window.innerHeight - mr.height) / 2)) + 'px';
       videoMenu = m;
+      menuSheet(m, 'Subtitles and audio', closeVideoMenu);
     })['catch'](function(){});
   }
   if(npTracksBtn){
@@ -38163,6 +38222,7 @@
         m.style.left = Math.max(8, Math.round((window.innerWidth - mr.width) / 2)) + 'px';
         m.style.top = Math.max(8, Math.round((window.innerHeight - mr.height) / 2)) + 'px';
         videoMenu = m;
+        if(window.matchMedia('(max-width: 900px)').matches){ h.remove(); menuSheet(m, 'Video Details', closeVideoMenu); }
       }, 0);
     });
   })();
@@ -42980,7 +43040,7 @@
     if(libSortBtn) libSortBtn.style.display = 'none';
   }
   function closeLibSortMenu(){
-    if(libSortMenu){ libSortMenu.remove(); libSortMenu = null; }
+    if(libSortMenu){ menuRemove(libSortMenu); libSortMenu = null; }
     if(libSortBtn) libSortBtn.setAttribute('aria-expanded', 'false');
   }
   function setLibSort(pg, mode){
@@ -43027,11 +43087,12 @@
     m.style.left = Math.max(8, Math.round(r.left)) + 'px';
     libSortMenu = m;
     libSortBtn.setAttribute('aria-expanded', 'true');
+    menuSheet(m, 'Sort by', closeLibSortMenu);
   });
   document.addEventListener('click', function(e){
     if(libSortMenu && !libSortMenu.contains(e.target)) closeLibSortMenu();
   });
-  window.addEventListener('scroll', closeLibSortMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeLibSortMenu), { passive: true });
 
   // What each order goes by. Played dates are the ones Amplify already keeps for Hear It Again,
   // Top Artists and Recently Played albums. Added: the day the song came into Amplify (songs
@@ -48676,7 +48737,7 @@
   // newest last), a button showing the current choice that opens a small menu under it.
   var favOrderMenu = null;
   function closeFavOrderMenu(){
-    if(favOrderMenu){ favOrderMenu.remove(); favOrderMenu = null; }
+    if(favOrderMenu){ menuRemove(favOrderMenu); favOrderMenu = null; }
     var b = document.querySelector('.fav-order-btn');
     if(b) b.setAttribute('aria-expanded', 'false');
   }
@@ -48745,6 +48806,7 @@
       m.style.left = Math.max(8, Math.round(r.left)) + 'px';
       favOrderMenu = m;
       btn.setAttribute('aria-expanded', 'true');
+      menuSheet(m, 'Sort by', closeFavOrderMenu);
     });
     bar.appendChild(btn);
     return bar;
@@ -48752,7 +48814,7 @@
   document.addEventListener('click', function(e){
     if(favOrderMenu && !favOrderMenu.contains(e.target)) closeFavOrderMenu();
   });
-  window.addEventListener('scroll', closeFavOrderMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeFavOrderMenu), { passive: true });
 
   // recentStations holds both stations and local tracks, split by kind wherever it is shown
   // (see renderRecentSection); these two pages want the same split, just not truncated to
@@ -52339,12 +52401,16 @@
   }
   function closeAlbumMenu(){
     albumMenu.classList.remove('open');
+    menuSheetDone(albumMenu);
     albumMenuBtn.setAttribute('aria-expanded', 'false');
   }
   albumMenuBtn.addEventListener('click', function(e){
     e.stopPropagation();
     var open = albumMenu.classList.toggle('open');
     albumMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(!open){ menuSheetDone(albumMenu); return; }
+    var an = document.getElementById('albumHeroName');
+    menuSheet(albumMenu, (an && an.textContent) || 'Album', closeAlbumMenu);
   });
   document.addEventListener('click', function(e){
     if(!albumMenu.classList.contains('open')) return;
@@ -54032,9 +54098,72 @@
     if(top + h > floor) top = Math.max(8, r.top - h - 6);
     rowMenu.style.left = left + 'px';
     rowMenu.style.top = top + 'px';
+    var one = tracks[0] || {};
+    menuSheet(rowMenu, (opts && opts.title) || (tracks.length === 1 ? stripExclusively(one.name || one.fileName || '') : tracks.length + ' songs'), closeRowMenu);
   }
+  // Build 829 (Mark): on a phone every menu is the artist page's full-width sheet, sliding up from the bottom;
+  // nothing floats beside its button. Wider screens keep the small menu.
+  var menuSheetScrim = null, menuSheetWide = null;
+  function menuSheet(m, title, closeFn){
+    if(!menuSheetWide){
+      menuSheetWide = window.matchMedia('(max-width: 900px)');
+      var changed = function(){ if(menuSheetWide.matches) return; menuSheetCloseAll(); document.querySelectorAll('.menu-sheet').forEach(function(x){ x.classList.remove('menu-sheet'); if(x._home && x._home !== document.body) x._home.appendChild(x); }); };
+      if(menuSheetWide.addEventListener) menuSheetWide.addEventListener('change', changed);
+      window.addEventListener('popstate', menuSheetCloseAll);
+      document.addEventListener('keydown', function(e){ if(e.key === 'Escape') menuSheetCloseAll(); });
+    }
+    if(!menuSheetWide.matches) return;
+    var host = document.fullscreenElement || document.body;
+    if(!m._home) m._home = m.parentNode;
+    m._close = closeFn;
+    m.classList.remove('open');
+    m.classList.add('menu-sheet');
+    m.style.left = m.style.top = m.style.right = '';
+    var h = m.querySelector(':scope > .menu-sheet-title');
+    if(!h){ h = document.createElement('div'); h.className = 'menu-sheet-title'; m.insertBefore(h, m.firstChild); }
+    h.textContent = title || 'More';
+    if(!menuSheetScrim){
+      menuSheetScrim = document.createElement('div');
+      menuSheetScrim.className = 'menu-sheet-scrim';
+      menuSheetScrim.addEventListener('click', function(e){ e.stopPropagation(); e.preventDefault(); menuSheetCloseAll(); });
+    }
+    host.appendChild(menuSheetScrim);
+    host.appendChild(m);
+    if(!m._swipe && typeof zenAttachSheetSwipe === 'function'){ m._swipe = true; zenAttachSheetSwipe(m, m, function(){ if(m._close) m._close(); }); }
+    // no divider above the first row that shows
+    var first = true;
+    Array.prototype.forEach.call(m.querySelectorAll(':scope > .np-menu-item'), function(b){
+      var shows = getComputedStyle(b).display !== 'none';
+      b.classList.toggle('sheet-first', shows && first);
+      if(shows) first = false;
+    });
+    m.scrollTop = 0;
+    void m.offsetHeight;
+    m.classList.add('open');
+    menuSheetScrim.classList.add('open');
+  }
+  // A menu has been closed: slide its sheet away. False when it wasn't a sheet.
+  function menuSheetDone(m){
+    if(!m || !m.classList.contains('menu-sheet')) return false;
+    m.classList.remove('open');
+    if(menuSheetScrim && !document.querySelector('.menu-sheet.open')) menuSheetScrim.classList.remove('open');
+    return true;
+  }
+  // For menus built on each opening.
+  function menuRemove(m){
+    if(!menuSheetDone(m)){ m.remove(); return; }
+    m.removeAttribute('id');
+    m.querySelectorAll('[id]').forEach(function(x){ x.removeAttribute('id'); });
+    setTimeout(function(){ m.remove(); }, 400);
+  }
+  function menuSheetCloseAll(){
+    Array.prototype.forEach.call(document.querySelectorAll('.menu-sheet.open'), function(x){ if(x._close) x._close(); });
+  }
+  // Scrolling closes a floating menu (it would be left behind); a sheet stays.
+  function unlessSheet(fn){ return function(){ if(!document.querySelector('.menu-sheet.open')) fn(); }; }
   function closeRowMenu(){
     rowMenu.classList.remove('open');
+    menuSheetDone(rowMenu);
     rowMenu._anchor = null;
     rowMenuTracks = null;
     rowMenuOnRemove = null;
@@ -54133,12 +54262,13 @@
     if(rowMenu.contains(e.target)) return;
     closeRowMenu();
   });
-  window.addEventListener('resize', closeRowMenu);
-  window.addEventListener('scroll', closeRowMenu, true);
+  window.addEventListener('resize', unlessSheet(closeRowMenu));
+  window.addEventListener('scroll', unlessSheet(closeRowMenu), true);
 
   // ---------- the Now Playing overflow menu ----------
   function closeNpMenu(){
     npMenu.classList.remove('open');
+    menuSheetDone(npMenu);
     npMenuBtn.setAttribute('aria-expanded', 'false');
   }
   function toggleNpMenu(){
@@ -54149,6 +54279,9 @@
     try{ document.getElementById('npArchiveDlBtn').style.display = archiveDlPlugin() && npArchiveItem(npTarget() || currentStation) ? '' : 'none'; }catch(e){}
     var open = npMenu.classList.toggle('open');
     npMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(!open){ menuSheetDone(npMenu); return; }
+    var cur = npTarget() || currentStation;
+    menuSheet(npMenu, cur ? stripExclusively(cur.name || cur.fileName || '') : 'Now Playing', closeNpMenu);
   }
   npMenuBtn.addEventListener('click', function(e){
     e.stopPropagation();
@@ -58457,9 +58590,9 @@
   // Build 386: the archive.org result's menu. Play Next and Add to Queue put the item's files
   // (all its songs, or its video) into Up Next; Download saves it to the library.
   var iaMenu = null;
-  function closeArchiveRowMenu(){ if(iaMenu){ iaMenu.remove(); iaMenu = null; } }
+  function closeArchiveRowMenu(){ if(iaMenu){ menuRemove(iaMenu); iaMenu = null; } }
   document.addEventListener('click', function(e){ if(iaMenu && !iaMenu.contains(e.target) && !(e.target.closest && e.target.closest('.ia-more-btn'))) closeArchiveRowMenu(); });
-  window.addEventListener('scroll', closeArchiveRowMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeArchiveRowMenu), { passive: true });
   function archiveQueueItem(item, atFront){
     // Build 443: a book from the find box or Search's Audiobooks tab, which may be Gutenberg's.
     if(item.source === 'gutenberg' || item.audiobook){
@@ -58512,6 +58645,7 @@
     if(bar && bar.offsetParent){ var br = bar.getBoundingClientRect(); if(br.top > r.bottom) floor = Math.min(floor, br.top - 8); }
     if(top + h > floor) top = Math.max(8, r.top - h - 6);
     m.style.left = left + 'px'; m.style.top = top + 'px';
+    menuSheet(m, item.title || 'Internet Archive', closeArchiveRowMenu);
   }
   // Build 801 (Mark): an audio result says whether it is an album or a single audio file, and an
   // album opens to its tracks. The search can't tell which it is, so each audio row asks for the
@@ -60157,7 +60291,7 @@
   }
   function closeGenreStMenu(){
     var m = document.getElementById('genreStMenu');
-    if(m) m.remove();
+    if(m) menuRemove(m);
   }
   function openGenreStMenu(tile){
     var g = genrePage, st = tile && tile._genreSt, which = tile && tile._genreWhich;
@@ -60191,9 +60325,10 @@
     var top = r.top + r.height / 2 - h / 2;
     top = Math.max(8, Math.min(top, window.innerHeight - h - 70));
     m.style.left = left + 'px'; m.style.top = top + 'px';
+    menuSheet(m, stripExclusively(st.name || ''), closeGenreStMenu);
   }
   document.addEventListener('click', function(e){ var m = document.getElementById('genreStMenu'); if(m && !m.contains(e.target) && !(Date.now() - (m._openedAt || 0) < 500)) closeGenreStMenu(); }, true);
-  window.addEventListener('scroll', closeGenreStMenu, { passive: true });
+  window.addEventListener('scroll', unlessSheet(closeGenreStMenu), { passive: true });
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeGenreStMenu(); });
   (function(){
     var HOLD_MS = 450, SLOP = 10, press = null, eatUntil = 0;
